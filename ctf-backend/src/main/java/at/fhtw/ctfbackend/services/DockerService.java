@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
+import at.fhtw.ctfbackend.config.DeploymentProperties;
 import at.fhtw.ctfbackend.logging.LogSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,11 +29,6 @@ public class DockerService {
     private static final Pattern IMAGE_NAME_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9._/-]{0,127}(:[a-zA-Z0-9._-]{0,127})?$");
     private static final Pattern CHALLENGE_ID_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9_.-]{0,62}$");
 
-    // Shared bridge network every challenge container joins. A missing network
-    // makes every `docker run` fail with "network ctf-network not found" — the
-    // backend creates it on demand so environments self-heal after a wipe.
-    private static final String NETWORK_NAME = "ctf-network";
-
     // Base path for challenges
     @Value("${challenges.base.path:./challenges}")
     private String challengesBasePath;
@@ -40,11 +36,13 @@ public class DockerService {
     @Value("${ctf.ssh.password:ctfpassword}")
     private String ctfSshPassword;
 
-    // Add the ChallengeFileStorageService dependency
     private final ChallengeFileStorageService fileStorageService;
+    private final DeploymentProperties deploymentProperties;
 
-    public DockerService(ChallengeFileStorageService fileStorageService) {
+    public DockerService(ChallengeFileStorageService fileStorageService,
+            DeploymentProperties deploymentProperties) {
         this.fileStorageService = fileStorageService;
+        this.deploymentProperties = deploymentProperties;
     }
 
     /**
@@ -167,9 +165,8 @@ public class DockerService {
                     + " at path: " + dockerfilePath);
         }
 
-        // Build image
-        String imageTag = "ctf-" + challengeId.toLowerCase().replaceAll("[^a-z0-9-]", "")
-                + (imageRevision == null || imageRevision.isBlank() ? "" : "-" + imageRevision.replaceAll("[^a-zA-Z0-9]", ""));
+        // Build image. The resource prefix keeps live and test image caches apart.
+        String imageTag = resolveImageTag(challengeId, imageRevision);
         if (!imageExists(imageTag)) {
             logger.info(" Building image: {}", imageTag);
             buildImage(challengeId, imageTag);
@@ -182,6 +179,19 @@ public class DockerService {
         runContainer(containerName, imageTag, flag, sshPort);
 
         return containerName;
+    }
+
+    /**
+     * Build the local image tag for a challenge revision.
+     *
+     * <p>Package-private so the naming contract can be tested without Docker.
+     */
+    String resolveImageTag(String challengeId, String imageRevision) {
+        return deploymentProperties.getResourcePrefix()
+                + challengeId.toLowerCase().replaceAll("[^a-z0-9-]", "")
+                + (imageRevision == null || imageRevision.isBlank()
+                        ? ""
+                        : "-" + imageRevision.replaceAll("[^a-zA-Z0-9]", ""));
     }
 
     /**
@@ -243,6 +253,47 @@ public class DockerService {
     }
 
     /**
+     * Build the {@code docker run} argument list.
+     *
+     * <p>Package-private so network selection and the SSH publication mapping
+     * can be tested without a Docker daemon.
+     */
+    List<String> buildRunCommand(String containerName, String imageName, String flag,
+            int sshPort) {
+        if (sshPort < 1 || sshPort > 65535) {
+            throw new IllegalArgumentException("SSH port must be between 1 and 65535");
+        }
+
+        List<String> command = new ArrayList<>(Arrays.asList(
+                "docker", "run", "-d",
+                "--name", containerName,
+                "--network", deploymentProperties.getNetworkName(),
+                "-e", "FLAG=" + flag,
+                "-e", "CTF_SSH_PASSWORD=" + ctfSshPassword,
+                "-p", sshPortMapping(sshPort)
+        ));
+
+        // Add memory limits and security constraints
+        command.add("--memory=512m");
+        command.add("--cpus=1.0");
+        command.add("--pids-limit=256");
+        command.add("--tmpfs=/tmp:rw,noexec,nosuid,size=100m");
+
+        command.add(imageName);
+        return command;
+    }
+
+    /**
+     * Publish challenge SSH only on the configured host address. Deployments
+     * use loopback; native development keeps the historical wildcard default.
+     */
+    private String sshPortMapping(int sshPort) {
+        String bindAddress = deploymentProperties.getSshBindAddress();
+        String host = bindAddress.contains(":") ? "[" + bindAddress + "]" : bindAddress;
+        return host + ":" + sshPort + ":22";
+    }
+
+    /**
      * Run a container with security constraints
      */
     public void runContainer(String containerName, String imageName, String flag,
@@ -250,9 +301,9 @@ public class DockerService {
 
         logger.debug("Running container - Image: {}, Name: {}, SSH Port: {}", imageName, containerName, sshPort);
 
-        // Ensure the shared challenge network exists (creates it if missing).
-        // Prevents "network ctf-network not found" failures after a Docker
-        // network wipe or on a fresh host.
+        // Ensure the configured challenge network exists (creates it if missing).
+        // Prevents "network <name> not found" failures after a Docker network
+        // wipe or on a fresh host.
         ensureNetworkExists();
 
         // Check for existing container with same name (race condition with cleanup)
@@ -267,23 +318,7 @@ public class DockerService {
         }
 
         try {
-            // Build command
-            List<String> command = new ArrayList<>(Arrays.asList(
-                    "docker", "run", "-d",
-                    "--name", containerName,
-                    "--network", NETWORK_NAME,
-                    "-e", "FLAG=" + flag,
-                    "-e", "CTF_SSH_PASSWORD=" + ctfSshPassword,
-                    "-p", sshPort + ":22"
-            ));
-
-            // Add memory limits and security constraints
-            command.add("--memory=512m");
-            command.add("--cpus=1.0");
-            command.add("--pids-limit=256");
-            command.add("--tmpfs=/tmp:rw,noexec,nosuid,size=100m");
-
-            command.add(imageName);
+            List<String> command = buildRunCommand(containerName, imageName, flag, sshPort);
 
             // SECURITY: never log the raw command — LogSafe masks "FLAG=...".
             logger.debug("Container launch command: {}",
@@ -327,32 +362,41 @@ public class DockerService {
      * we inspect first to avoid noisy "already exists" errors on every start.
      */
     private void ensureNetworkExists() {
+        String networkName = deploymentProperties.getNetworkName();
         try {
-            ProcessBuilder pb = new ProcessBuilder("docker", "network", "inspect", NETWORK_NAME);
+            ProcessBuilder pb = new ProcessBuilder(networkInspectCommand());
             Process process = pb.start();
             boolean exists = process.waitFor() == 0;
             if (exists) {
                 return;
             }
 
-            logger.warn("Docker network '{}' missing, creating it", NETWORK_NAME);
-            ProcessBuilder create = new ProcessBuilder("docker", "network", "create", NETWORK_NAME);
+            logger.warn("Docker network '{}' missing, creating it", networkName);
+            ProcessBuilder create = new ProcessBuilder(networkCreateCommand());
             create.redirectErrorStream(true);
             Process createProc = create.start();
             String createOutput = readProcessOutput(createProc);
             if (createProc.waitFor() != 0) {
                 // Another process may have created it concurrently; verify.
-                ProcessBuilder recheck = new ProcessBuilder("docker", "network", "inspect", NETWORK_NAME);
+                ProcessBuilder recheck = new ProcessBuilder(networkInspectCommand());
                 if (recheck.start().waitFor() != 0) {
                     // Include the CLI output so the underlying cause (e.g. a
                     // stopped Docker daemon) is preserved for error mapping.
-                    throw new RuntimeException("Failed to create Docker network '" + NETWORK_NAME + "': " + createOutput);
+                    throw new RuntimeException("Failed to create Docker network '" + networkName + "': " + createOutput);
                 }
             }
-            logger.info("Docker network '{}' ready", NETWORK_NAME);
+            logger.info("Docker network '{}' ready", networkName);
         } catch (IOException | InterruptedException e) {
-            throw new RuntimeException("Failed to ensure Docker network '" + NETWORK_NAME + "': " + e.getMessage(), e);
+            throw new RuntimeException("Failed to ensure Docker network '" + networkName + "': " + e.getMessage(), e);
         }
+    }
+
+    List<String> networkInspectCommand() {
+        return List.of("docker", "network", "inspect", deploymentProperties.getNetworkName());
+    }
+
+    List<String> networkCreateCommand() {
+        return List.of("docker", "network", "create", deploymentProperties.getNetworkName());
     }
 
     /**
@@ -514,7 +558,7 @@ public class DockerService {
         List<String> containers = new ArrayList<>();
         try {
             ProcessBuilder pb = new ProcessBuilder("docker", "ps",
-                    "--filter", "name=ctf-" + challengeId,
+                    "--filter", "name=" + deploymentProperties.getResourcePrefix() + challengeId,
                     "--format", "{{.Names}}");
             pb.redirectErrorStream(true);
             Process p = pb.start();

@@ -204,6 +204,7 @@
     "stopping": "Stopping...",
     "status": "Status:",
     "sshAccess": "SSH Access",
+    "sshCommandHint": "On-server diagnostic command, not reachable from your computer.",
     "copy": "Copy",
     "copied": "copied to clipboard!",
     "instanceId": "Instance ID:",

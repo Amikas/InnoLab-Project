@@ -670,6 +670,9 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
                                             <code className="text-xs bg-muted p-2 rounded block font-mono">
                                                 ssh user@localhost -p {environment.sshPort}
                                             </code>
+                                            <p className="text-xs text-muted-foreground mt-2">
+                                                {t('challenges.sshCommandHint')}
+                                            </p>
                                         </div>
 
 

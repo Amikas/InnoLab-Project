@@ -22,6 +22,7 @@
 | 11 | [Development Guide](11-development-guide.md) | Local setup, coding standards, adding challenges, testing |
 | 12 | [Course Editor Guide](12-course-editor-guide.md) | Creating educational course lessons with code examples |
 | 13 | [SonarQube](13-sonarqube.md) | Coverage reports and Docker-based SonarScanner workflow |
+| 14 | [Compose Live/Test Deployment](14-compose-deployment.md) | Isolated live/test stacks, port-access status, migration, CI, and rollback |
 
 ---
 

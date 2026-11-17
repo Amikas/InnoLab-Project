@@ -204,6 +204,7 @@
     "stopping": "Wird gestoppt...",
     "status": "Status:",
     "sshAccess": "SSH-Zugang",
+    "sshCommandHint": "Diagnosebefehl auf dem Server, nicht von Ihrem Computer erreichbar.",
     "copy": "Kopieren",
     "copied": "in Zwischenablage kopiert!",
     "instanceId": "Instanz-ID:",

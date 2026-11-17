@@ -1,5 +1,6 @@
 package at.fhtw.ctfbackend.controller;
 
+import at.fhtw.ctfbackend.config.AuthCookieProperties;
 import at.fhtw.ctfbackend.dto.LoginCredentialsDto;
 import at.fhtw.ctfbackend.entity.UserEntity;
 import at.fhtw.ctfbackend.logging.LogSafe;
@@ -29,17 +30,20 @@ public class AuthController {
     private final LdapAuthenticationService ldapAuthenticationService;
     private final UserService userService;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuthCookieProperties authCookieProperties;
 
     public AuthController(
         JwtUtil jwtUtil,
         LdapAuthenticationService ldapAuthenticationService,
         UserService userService,
-        ApplicationEventPublisher eventPublisher
+        ApplicationEventPublisher eventPublisher,
+        AuthCookieProperties authCookieProperties
     ) {
         this.jwtUtil = jwtUtil;
         this.ldapAuthenticationService = ldapAuthenticationService;
         this.userService = userService;
         this.eventPublisher = eventPublisher;
+        this.authCookieProperties = authCookieProperties;
     }
 
     @PostMapping("/api/login")
@@ -79,7 +83,7 @@ public class AuthController {
         String jwtToken = jwtUtil.generateToken(user.getUsername(), isAdmin);
 
         // Set HTTP-only cookie
-        Cookie authCookie = new Cookie("auth_token", jwtToken);
+        Cookie authCookie = new Cookie(authCookieProperties.getCookieName(), jwtToken);
         authCookie.setHttpOnly(true);
         authCookie.setSecure(false);
         authCookie.setPath("/");
@@ -109,11 +113,12 @@ public class AuthController {
     @PostMapping("/api/logout")
     public Map<String, String> logout(HttpServletResponse response) {
         // Clear the auth cookie
-        Cookie authCookie = new Cookie("auth_token", "");
+        Cookie authCookie = new Cookie(authCookieProperties.getCookieName(), "");
         authCookie.setHttpOnly(true);
         authCookie.setSecure(false);
         authCookie.setPath("/");
         authCookie.setMaxAge(0); // Expire immediately
+        authCookie.setAttribute("SameSite", "Lax");
 
         response.addCookie(authCookie);
 

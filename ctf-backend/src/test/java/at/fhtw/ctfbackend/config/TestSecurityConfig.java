@@ -55,7 +55,7 @@ public class TestSecurityConfig {
             JwtUtil jwtUtil,
             UserService userService
     ) {
-        return new JwtAuthenticationFilter(jwtUtil, userService);
+        return new JwtAuthenticationFilter(jwtUtil, userService, new AuthCookieProperties("auth_token"));
     }
 
     @Bean
