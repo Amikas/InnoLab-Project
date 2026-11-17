@@ -30,9 +30,21 @@ ShellCheck, Nginx syntax checks, TypeScript, and lint pass (existing hook warnin
 remain). An isolated disposable four-service Compose smoke test passed runtime
 cookie/SSR/CORS/health/Docker-access assertions and was cleaned up.
 
-Server bootstrap, real LDAP/interactive-terminal acceptance, external port
-reachability, and production migration remain pending. See
+At the end of initial implementation, server bootstrap, real LDAP/terminal
+acceptance, external reachability, and production migration were pending. See
 `docs/14-compose-deployment.md` for the firewall observation, dependency-security
 warnings, university-admin reminder, and exact migration/rollback boundaries.
-Nothing was committed or pushed, and the existing production services were not
-modified.
+The user subsequently authorized test bootstrap, commit, and push to `test`.
+
+## Authorized test rollout
+
+Test bootstrap and real LDAP/challenge/WebSocket/flag/start-stop/logout
+acceptance passed on the university server. The initial implementation commit
+is `d9178b4`, and GitHub environment `test` is restricted to branch `test`.
+The user's pre-existing edits in `docs/08-deployment.md` and
+`tests/docs/TestPlan_v1.0.md` stay uncommitted.
+
+Direct VPN access to 57777 still times out; no incoming SYN reached the server
+during capture, and no host-firewall change was made. SSH SOCKS access to the
+unchanged test URL passed. Production services/data and the existing live site
+were not modified; live Compose migration still needs its separate window.

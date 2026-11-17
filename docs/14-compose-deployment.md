@@ -17,10 +17,18 @@ Use the port-based address until then, if reachable. Port 7777 is IANA-assigned;
 **Known connectivity blocker (2026-11-17):** the VPN-connected workstation can
 SSH to the server. A temporary HTTP listener on 57777 worked from the server
 itself, but two requests from the workstation timed out. Both listeners were
-closed. This points to a network/firewall restriction; it does not establish
-which firewall is responsible. Do not claim the test URL works externally.
-Check host rules and ask university admins about upstream policy if necessary.
-No firewall rules were changed.
+closed. After bootstrapping the actual test stack, its public-port request still
+timed out. Root inspection found UFW inactive and no inbound nftables drop rule;
+a bounded packet capture on `ens18` observed zero incoming SYN packets during
+the workstation's request. The connection therefore did not reach the server.
+Investigate the workstation/VPN/upstream network policy rather than changing
+application ports or inventing a host-firewall fix.
+
+The unchanged test URL **was verified to return HTTP 200 through an SSH SOCKS
+proxy from the workstation**. The temporary verification proxy was closed.
+See the proxy command below for current access. Do not claim direct VPN access
+works. Ask university admins about the network path if needed, and request a
+proper test hostname later. No firewall rules were changed.
 
 When a real hostname becomes available, change its DNS/Nginx server name,
 `PUBLIC_ORIGIN`, and `NEXT_PUBLIC_TERMINAL_URL` together, rebuild the frontend,
@@ -318,5 +326,43 @@ a clean image build or real backend/LDAP/browser smoke tests.
   approval; advisory scans do not block this deployment automatically.
 - Real university LDAP login, challenge lifecycle/interactive SSH terminal,
   production backup/restore, and external staging reachability remain acceptance
-  checks. No test stack was provisioned on the university server, and native
-  live services remained active and unchanged. Nothing was committed or pushed.
+  checks at the end of this initial local verification phase. Subsequent
+  server-side acceptance is recorded below; production migration is still pending.
+
+### Server bootstrap and acceptance (2026-11-17)
+
+The test stack is now provisioned under `/opt/ctf-test`, with the protected
+mode-600 `deploy.env`, its own challenge storage, the separate Nginx test site,
+and four healthy Compose containers. The first accepted implementation release
+was `d9178b4`; `/opt/ctf-test/current-release` records the current full deployed
+SHA as later CI deployments succeed. The manual bootstrap used a clean Git
+checkout and the same `student` identity as the online self-hosted runner.
+
+GitHub environment `test` allows deployment only from branch `test`. Its
+deployment workflow targets the runner's `self-hosted`, `ctf`, and `deploy`
+labels. Only test is authorized for pushing/deployment in this rollout; do not
+push `master` or migrate native production as part of test bootstrap.
+
+Using an authorized university LDAP account, the following checks passed
+through the test Nginx routes:
+
+- Actual LDAP login, `auth_token_test` HttpOnly/SameSite cookie, user API, and
+  authenticated frontend course page.
+- Admin multipart challenge/Dockerfile upload and persisted file download.
+- Challenge image build, the `ctf-test-` namespace, and a 31000–31999 SSH port
+  bound only to host loopback.
+- Nginx WebSocket upgrade and a real interactive SSH shell command through the
+  test terminal gateway.
+- Dynamic flag validation, zero-point solve recording, and automatic cleanup.
+- A second cached start, explicit stop/port release, and logout cookie clearing.
+
+The temporary acceptance challenge, its image/containers, and its test-only
+zero-point solve were removed. The legitimate LDAP-created test account remains
+available. No LDAP password, session token, or flag was printed or committed.
+Native production services, the live Nginx site, its database, and its existing
+running challenge container were not modified. Adding the independent test site
+required a checked, graceful Nginx reload, not a live-app restart.
+
+The VPN/port restriction above remains separate from application acceptance.
+The proper live Compose bootstrap, data migration, and maintenance window have
+not been performed.
