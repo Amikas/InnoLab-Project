@@ -1,7 +1,9 @@
 package at.fhtw.ctfbackend.controller;
 
 import at.fhtw.ctfbackend.dto.ChallengeDto;
+import at.fhtw.ctfbackend.dto.LessonLinkDto;
 import at.fhtw.ctfbackend.services.ChallengeService;
+import at.fhtw.ctfbackend.services.CourseService;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
@@ -21,9 +23,11 @@ public class ChallengeController {
     private static final Logger logger = LoggerFactory.getLogger(ChallengeController.class);
 
     private final ChallengeService challengeService;
+    private final CourseService courseService;
 
-    public ChallengeController(ChallengeService challengeService) {
+    public ChallengeController(ChallengeService challengeService, CourseService courseService) {
         this.challengeService = challengeService;
+        this.courseService = courseService;
     }
 
     @GetMapping
@@ -34,6 +38,12 @@ public class ChallengeController {
     @GetMapping("/{id}")
     public ResponseEntity<ChallengeDto> getChallenge(@PathVariable String id) {
         return ResponseEntity.ok(challengeService.getChallengeById(id));
+    }
+
+    /** Lessons of published courses that reference this challenge. Empty when nothing links to it. */
+    @GetMapping("/{id}/lessons")
+    public List<LessonLinkDto> getChallengeLessons(@PathVariable String id) {
+        return courseService.listLessonsForChallenge(id);
     }
 
     @GetMapping("/{id}/download")
