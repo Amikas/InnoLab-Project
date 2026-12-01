@@ -153,7 +153,6 @@ Username: admin (password: admin123)
 **Test Challenges:**
 ```
 ID: web-101, Flag: flag{leet_xss}
-ID: rev-201, Flag: flag{reverse_master}
 ```
 
 ### 6.3 Tools & Frameworks
