@@ -122,7 +122,7 @@
     "title": "Scoreboard",
     "description": "Top 100 solvers, ranked by challenges solved.",
     "rank": "Rank",
-    "username": "Username",
+    "name": "Name",
     "solved": "Challenges solved",
     "loading": "Loading scoreboard…",
     "empty": "No challenges have been solved yet.",

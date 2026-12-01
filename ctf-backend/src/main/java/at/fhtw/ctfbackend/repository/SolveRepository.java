@@ -48,7 +48,11 @@ public interface SolveRepository extends JpaRepository<Solve, Long> {
     // Find solves within a time range
     List<Solve> findBySolvedAtBetween(LocalDateTime start, LocalDateTime end);
 
-    @Query("SELECT s.username, COUNT(s) as solveCount FROM Solve s GROUP BY s.username ORDER BY solveCount DESC")
+    // LEFT JOIN: solve history outlives user rows, so a missing user still ranks.
+    @Query(
+        "SELECT s.username, u.displayName, COUNT(s) as solveCount FROM Solve s LEFT JOIN s.user u " +
+        "GROUP BY s.username, u.displayName ORDER BY solveCount DESC, s.username ASC"
+    )
     List<Object[]> findTopSolvers(Pageable pageable);
 
     @Query("SELECT s.challengeId, COUNT(s) as solveCount FROM Solve s GROUP BY s.challengeId ORDER BY solveCount DESC")

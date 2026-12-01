@@ -53,8 +53,9 @@ class AuthControllerTest {
                 .isAdmin(false)
                 .isActive(true)
                 .build();
-        when(ldapAuthenticationService.authenticate("alice", "secret")).thenReturn(true);
-        when(userService.ensureUserExistsForLogin("alice")).thenReturn(user);
+        when(ldapAuthenticationService.authenticate("alice", "secret"))
+                .thenReturn(new LdapAuthenticationService.Result(true, "Alice Anderson"));
+        when(userService.ensureUserExistsForLogin("alice", "Alice Anderson")).thenReturn(user);
         when(userService.markSuccessfulLogin(user)).thenReturn(user);
     }
 

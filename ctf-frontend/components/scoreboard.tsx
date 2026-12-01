@@ -28,7 +28,7 @@ export default function Scoreboard({ labels }: { labels: Dictionary["scoreboard"
         <thead className="bg-muted/50">
           <tr className="border-b border-border">
             <th scope="col" className="px-6 py-4 text-left font-medium">{labels.rank}</th>
-            <th scope="col" className="px-6 py-4 text-left font-medium">{labels.username}</th>
+            <th scope="col" className="px-6 py-4 text-left font-medium">{labels.name}</th>
             <th scope="col" className="px-6 py-4 text-right font-medium">{labels.solved}</th>
           </tr>
         </thead>
@@ -36,7 +36,7 @@ export default function Scoreboard({ labels }: { labels: Dictionary["scoreboard"
           {entries.map((entry, index) => (
             <tr key={entry.username} className="border-b border-border last:border-0">
               <td className="px-6 py-4 text-muted-foreground">{index + 1}</td>
-              <th scope="row" className="px-6 py-4 text-left font-medium">{entry.username}</th>
+              <th scope="row" className="px-6 py-4 text-left font-medium">{entry.displayName || entry.username}</th>
               <td className="px-6 py-4 text-right tabular-nums">{entry.solveCount}</td>
             </tr>
           ))}

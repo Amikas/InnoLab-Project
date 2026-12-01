@@ -16,7 +16,10 @@ describe('Scoreboard', () => {
   it('loads real user entries and renders ranks and solve counts', async () => {
     vi.mocked(getTopSolvers).mockResolvedValue({
       success: true,
-      data: [{ username: 'alice', solveCount: 3 }, { username: 'bob', solveCount: 1 }],
+      data: [
+        { username: 'alice', displayName: 'Alice Anderson', solveCount: 3 },
+        { username: 'bob', displayName: '', solveCount: 1 },
+      ],
     })
 
     render(<Scoreboard labels={labels} />)
@@ -26,7 +29,7 @@ describe('Scoreboard', () => {
     const rows = within(table).getAllByRole('row')
     expect(rows).toHaveLength(3)
     expect(within(rows[1]).getAllByRole('cell').map(cell => cell.textContent)).toEqual(['1', '3'])
-    expect(within(rows[1]).getByRole('rowheader')).toHaveTextContent('alice')
+    expect(within(rows[1]).getByRole('rowheader')).toHaveTextContent('Alice Anderson')
     expect(within(rows[2]).getAllByRole('cell').map(cell => cell.textContent)).toEqual(['2', '1'])
     expect(within(rows[2]).getByRole('rowheader')).toHaveTextContent('bob')
     expect(getTopSolvers).toHaveBeenCalledWith(100)

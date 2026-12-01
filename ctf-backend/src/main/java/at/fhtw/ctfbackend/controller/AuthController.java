@@ -56,11 +56,11 @@ public class AuthController {
         String username = credentials.getUsername();
         String password = credentials.getPassword();
 
-        boolean authenticated = ldapAuthenticationService.authenticate(
+        LdapAuthenticationService.Result auth = ldapAuthenticationService.authenticate(
             username,
             password
         );
-        if (!authenticated) {
+        if (!auth.authenticated()) {
             responseBody.put("status", "error");
             responseBody.put("message", "Invalid username or password");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
@@ -68,7 +68,10 @@ public class AuthController {
             );
         }
 
-        UserEntity user = userService.ensureUserExistsForLogin(username);
+        UserEntity user = userService.ensureUserExistsForLogin(
+            username,
+            auth.fullName()
+        );
         if (!Boolean.TRUE.equals(user.getIsActive())) {
             responseBody.put("status", "error");
             responseBody.put("message", "Your account has been deactivated");

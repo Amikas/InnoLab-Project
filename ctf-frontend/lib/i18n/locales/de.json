@@ -122,7 +122,7 @@
     "title": "Bestenliste",
     "description": "Die besten 100 Nutzer, sortiert nach gelösten Challenges.",
     "rank": "Rang",
-    "username": "Benutzername",
+    "name": "Name",
     "solved": "Gelöste Challenges",
     "loading": "Bestenliste wird geladen…",
     "empty": "Es wurden noch keine Challenges gelöst.",
