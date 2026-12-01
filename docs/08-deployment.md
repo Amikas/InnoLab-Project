@@ -51,6 +51,12 @@ docker compose up -d
 
 ## Production (Native, GitHub Actions)
 
+### Production Host
+
+- Host: `inno1-bif3-p1-w25.cs.technikum-wien.at`
+- SSH: `ssh student@inno1-bif3-p1-w25.cs.technikum-wien.at`
+- Deploy directory: `/opt/ctf`
+
 ### Deploy Workflow (`.github/workflows/deploy.yml`)
 
 Triggered on push to `master`, runs on self-hosted runner.

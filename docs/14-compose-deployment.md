@@ -8,9 +8,19 @@ For the planned switch to one-hour staging sessions, see the
 This is the new deployment configuration; it does **not** mean the running
 native production installation has already been migrated.
 
+> **Future goal — deliberately deferred (2026-11-17):** migrate live from native
+> systemd services to Docker Compose, preserving the production database and
+> challenge files. The user chose to leave live unchanged for now. No migration
+> or maintenance window is currently scheduled or authorized.
+>
+> When this work is resumed, back up and restore the data, verify the live stack,
+> and switch Nginx with a rollback plan. Only then enable the intended
+> `test` → acceptance → `master` → live Compose promotion flow. Do not merge the
+> deployment migration into `master` assuming live is already prepared.
+
 | Environment | Branch | URL | Compose project |
 | --- | --- | --- | --- |
-| Live | `master` | `http://inno1-bif3-p1-w25.cs.technikum-wien.at` | `ctf-live` |
+| Live | `master` | `http://inno1-bif3-p1-w25.cs.technikum-wien.at` | `ctf-live` (planned; currently native) |
 | Test | `test` | `http://inno1-bif3-p1-w25.cs.technikum-wien.at:57777` | `ctf-test` |
 
 **Ask the university server admins later to provide a proper test hostname.**
