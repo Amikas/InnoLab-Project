@@ -26,6 +26,11 @@ if [[ "$target" == live && ! -f "$directory/bootstrap-complete" ]]; then
   echo "Live Compose bootstrap is incomplete; follow docs/14-compose-deployment.md." >&2
   exit 1
 fi
+if [[ "$target" == test ]] && { [[ ! -f "$directory/on-demand-ready" ]] ||
+    ! systemctl is-active --quiet ctf-staging-control; }; then
+  echo "Provision the curated staging baseline and start ctf-staging-control before deploying." >&2
+  exit 1
+fi
 
 mkdir -p "$HOME/.local/state/ctf"
 exec 9>"$HOME/.local/state/ctf/deploy.lock"
@@ -67,14 +72,17 @@ done
 release="$directory/releases/$sha"
 mkdir -p "$release"
 cp "$repo/deploy/compose.yml" "$release/compose.yml"
+if [[ "$target" == test ]]; then
+  cp "$repo/deploy/compose.session.yml" "$release/compose.session.yml"
+  systemctl is-active --quiet ctf-staging-control
+  python3 "$directory/control/staging.py" deploy "$sha"
+  echo "$project deployed commit $sha for a one-hour test session."
+  exit 0
+fi
 printf '%s\n' "$sha" >"$directory/candidate-release"
 "${compose[@]}" up -d --no-build --wait --wait-timeout 240
 
-if [[ "$target" == live ]]; then
-  port=80
-else
-  port=57777
-fi
+port=80
 # Test Nginx locally; upstream university firewall reachability is a separate check.
 curl --fail --silent --show-error --max-time 15 \
   "http://127.0.0.1:$port/api/health" >/dev/null

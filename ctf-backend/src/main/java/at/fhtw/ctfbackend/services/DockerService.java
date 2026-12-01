@@ -268,6 +268,7 @@ public class DockerService {
                 "docker", "run", "-d",
                 "--name", containerName,
                 "--network", deploymentProperties.getNetworkName(),
+                "--label", "ctf.challenge.network=" + deploymentProperties.getNetworkName(),
                 "-e", "FLAG=" + flag,
                 "-e", "CTF_SSH_PASSWORD=" + ctfSshPassword,
                 "-p", sshPortMapping(sshPort)

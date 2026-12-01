@@ -1,0 +1,15 @@
+[Unit]
+Description=CTF staging session control
+After=docker.service nginx.service
+Requires=docker.service
+
+[Service]
+User=student
+EnvironmentFile=/etc/ctf-staging-control.env
+ExecStart=/usr/bin/python3 /opt/ctf-test/control/staging.py serve
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -2,6 +2,9 @@
 
 ## Status and university-admin reminder
 
+For the planned switch to one-hour staging sessions, see the
+[on-demand staging runbook](on-demand-staging.md).
+
 This is the new deployment configuration; it does **not** mean the running
 native production installation has already been migrated.
 

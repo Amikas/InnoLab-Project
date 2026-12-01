@@ -1,0 +1,15 @@
+# Test only. The session override never binds the old staging challenge directory.
+services:
+  app:
+    volumes:
+      - session_challenges:/opt/ctf-test/challenges
+
+volumes:
+  pgdata:
+    name: ctf-test-session-${STAGING_SESSION_ID:?Missing session ID}-db
+    labels:
+      ctf.staging.session: ${STAGING_SESSION_ID:?Missing session ID}
+  session_challenges:
+    name: ctf-test-session-${STAGING_SESSION_ID:?Missing session ID}-files
+    labels:
+      ctf.staging.session: ${STAGING_SESSION_ID:?Missing session ID}

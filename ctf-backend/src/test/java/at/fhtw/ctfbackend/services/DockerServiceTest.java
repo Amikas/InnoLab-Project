@@ -44,6 +44,7 @@ class DockerServiceTest {
                 "ctf-test-abc12345", "ctf-test-chal", "FLAG{abc}", 31000);
 
         assertEquals("ctf-test-challenges", command.get(command.indexOf("--network") + 1));
+        assertEquals("ctf.challenge.network=ctf-test-challenges", command.get(command.indexOf("--label") + 1));
         assertEquals("127.0.0.1:31000:22", command.get(command.indexOf("-p") + 1));
         assertEquals("ctf-test-chal", command.get(command.size() - 1));
     }
