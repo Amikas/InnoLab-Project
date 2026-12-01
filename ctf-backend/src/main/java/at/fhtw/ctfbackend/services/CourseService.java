@@ -3,11 +3,13 @@ package at.fhtw.ctfbackend.services;
 import at.fhtw.ctfbackend.dto.CourseDto;
 import at.fhtw.ctfbackend.dto.CourseListDto;
 import at.fhtw.ctfbackend.dto.LessonDto;
+import at.fhtw.ctfbackend.dto.LessonLinkDto;
 import at.fhtw.ctfbackend.dto.ModuleDto;
 import at.fhtw.ctfbackend.entity.CourseEntity;
 import at.fhtw.ctfbackend.entity.LessonEntity;
 import at.fhtw.ctfbackend.entity.ModuleEntity;
 import at.fhtw.ctfbackend.repository.CourseRepository;
+import at.fhtw.ctfbackend.repository.LessonRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -17,14 +19,23 @@ import java.util.stream.Collectors;
 @Service
 public class CourseService {
     private final CourseRepository courseRepository;
+    private final LessonRepository lessonRepository;
 
-    public CourseService(CourseRepository courseRepository) {
+    public CourseService(CourseRepository courseRepository, LessonRepository lessonRepository) {
         this.courseRepository = courseRepository;
+        this.lessonRepository = lessonRepository;
     }
 
     public List<CourseListDto> listPublishedCourses() {
         return courseRepository.findByIsPublishedTrueOrderByOrderIndexAsc().stream()
                 .map(this::toListDto)
+                .collect(Collectors.toList());
+    }
+
+    /** Reverse lookup: lessons of published courses that reference the given challenge. */
+    public List<LessonLinkDto> listLessonsForChallenge(String challengeId) {
+        return lessonRepository.findByChallengeIdInPublishedCourses(challengeId).stream()
+                .map(this::toLessonLinkDto)
                 .collect(Collectors.toList());
     }
 
@@ -117,6 +128,24 @@ public class CourseService {
                 .externalReferences(entity.getExternalReferences())
                 .keyTakeaways(entity.getKeyTakeaways())
                 .keyTakeawaysDe(entity.getKeyTakeawaysDe())
+                .build();
+    }
+
+    private LessonLinkDto toLessonLinkDto(LessonEntity entity) {
+        ModuleEntity module = entity.getModule();
+        CourseEntity course = module.getCourse();
+
+        return LessonLinkDto.builder()
+                .lessonId(entity.getId())
+                .lessonTitle(entity.getTitle())
+                .lessonTitleDe(entity.getTitleDe())
+                .moduleId(module.getId())
+                .moduleTitle(module.getTitle())
+                .moduleTitleDe(module.getTitleDe())
+                .courseId(course.getId())
+                .courseSlug(course.getSlug())
+                .courseTitle(course.getTitle())
+                .courseTitleDe(course.getTitleDe())
                 .build();
     }
 }

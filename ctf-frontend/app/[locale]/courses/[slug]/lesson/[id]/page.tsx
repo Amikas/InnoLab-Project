@@ -14,9 +14,10 @@ import {
   Wrench
 } from "lucide-react"
 import { getCourseBySlug, Lesson } from "@/lib/api/courses"
+import { getAllChallenges } from "@/lib/api/challenges"
 import { requireAuth } from "@/lib/actions/auth"
 import { sanitizeHtml } from "@/lib/sanitize"
-import { extractAllHeadings, formatDuration } from "@/lib/lesson-utils"
+import { extractAllHeadings, formatDuration, resolveLinkedChallenges } from "@/lib/lesson-utils"
 import LessonContent from "@/components/lesson-content"
 import { ProgressIndicator } from "@/components/lesson/progress-indicator"
 import { TableOfContents } from "@/components/lesson/table-of-contents"
@@ -74,6 +75,19 @@ function getDifficultyColor(difficulty: string | null): string {
   return colors[difficulty || ''] || 'text-muted-foreground'
 }
 
+function formatChallengeCategory(category: string): string {
+  return category
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ")
+}
+
+const CHALLENGE_DIFFICULTY_COLORS: Record<string, string> = {
+  easy: "text-green-400",
+  medium: "text-yellow-400",
+  hard: "text-red-400",
+}
+
 // Calculate total lessons in course
 function getTotalLessons(modules: any[]): number {
   return modules.reduce((total, module) => total + (module.lessons?.length || 0), 0)
@@ -81,6 +95,8 @@ function getTotalLessons(modules: any[]): number {
 
 export default async function LessonDetailPage({ params }: Props) {
   const { locale: rawLocale, slug, id } = await params
+  const locale = resolveLocale(rawLocale)
+  const dict = getDictionary(locale)
   await requireAuth(rawLocale)
   const course = await getCourseBySlug(slug)
   
@@ -93,6 +109,13 @@ export default async function LessonDetailPage({ params }: Props) {
   if (!lesson) {
     notFound()
   }
+
+  // Resolve linked challenges against the catalogue; deleted ids are skipped.
+  const challengeIds = lesson.challengeIds ?? []
+  const allChallenges = challengeIds.length > 0
+    ? await getAllChallenges().catch(() => [])
+    : []
+  const linkedChallenges = resolveLinkedChallenges(challengeIds, allChallenges)
   
   const moduleContainingLesson = course.modules.find((mod: any) => 
     mod.lessons.some((l: Lesson) => l.id === lesson.id)
@@ -231,31 +254,46 @@ export default async function LessonDetailPage({ params }: Props) {
             )}
             
             {/* Linked Challenges */}
-            {lesson.challengeIds && lesson.challengeIds.length > 0 && (
+            {linkedChallenges.length > 0 && (
               <section className="mb-8">
                 <div className="flex items-center gap-3 mb-4">
                   <div className="p-2 rounded-lg bg-purple-500/10">
                     <Target className="w-5 h-5 text-purple-500" />
                   </div>
-                  <h2 className="text-xl font-semibold text-foreground">Practice Challenges</h2>
+                  <h2 className="text-xl font-semibold text-foreground">{dict.courses.practice}</h2>
                 </div>
                 <div className="bg-card rounded-lg border border-border p-6">
                   <div className="grid gap-3">
-                    {lesson.challengeIds.map((challengeId) => (
-                      <Link
-                        key={challengeId}
-                        href={`/challenges/${challengeId}`}
-                        className="flex items-center justify-between p-4 rounded-lg border border-border hover:border-primary/50 hover:bg-muted/30 transition-all group"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="p-2 rounded-lg bg-primary/10 group-hover:bg-primary/20 transition-colors">
-                            <Target className="w-4 h-4 text-primary" />
+                    {linkedChallenges.map((challenge) => {
+                      const challengeTitle = pickLocalized(challenge.title, challenge.titleDe, locale)
+                      const difficultyColor = CHALLENGE_DIFFICULTY_COLORS[challenge.difficulty] || "text-muted-foreground"
+
+                      return (
+                        <Link
+                          key={challenge.id}
+                          href={`/challenges/${challenge.id}`}
+                          className="flex items-center justify-between gap-4 p-4 rounded-lg border border-border hover:border-primary/50 hover:bg-muted/30 transition-all group"
+                        >
+                          <div className="min-w-0">
+                            <div className="mb-1 flex flex-wrap items-center gap-2">
+                              <span className="text-xs px-3 py-1 bg-primary/10 text-primary rounded-full">
+                                {formatChallengeCategory(challenge.category)}
+                              </span>
+                              <span className={`text-xs font-semibold ${difficultyColor}`}>
+                                {challenge.difficulty.toUpperCase()}
+                              </span>
+                            </div>
+                            <span className="font-medium">{challengeTitle}</span>
                           </div>
-                          <span className="font-medium">Challenge #{challengeId}</span>
-                        </div>
-                        <ExternalLink className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
-                      </Link>
-                    ))}
+                          <div className="flex shrink-0 items-center gap-3">
+                            <span className="text-sm font-semibold text-accent">
+                              {challenge.points} {dict.challenges.pts}
+                            </span>
+                            <ExternalLink className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
+                          </div>
+                        </Link>
+                      )
+                    })}
                   </div>
                 </div>
               </section>
