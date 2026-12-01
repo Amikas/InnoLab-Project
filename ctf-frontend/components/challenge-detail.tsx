@@ -18,8 +18,10 @@ import {
     Wifi,
     Monitor,
     Code,
+    BookOpen,
 } from "lucide-react";
 import { apiClient } from "@/lib/api/client";
+import { getChallengeLessons, type ChallengeLesson } from "@/lib/api/challenges";
 import { useTranslation } from "react-i18next";
 import { pickLocalized, normalizeLocale, getLocalizedArray } from "@/lib/i18n/content";
 import KaliTerminal from "@/components/KaliTerminalClient";
@@ -73,6 +75,7 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
     const [solved, setSolved] = useState<boolean>(!!challenge.solved || !!solveStats?.solvedByUser);
     const [environment, setEnvironment] = useState<EnvironmentInstance | null>(null);
     const [timeRemaining, setTimeRemaining] = useState<string>("");
+    const [linkedLessons, setLinkedLessons] = useState<ChallengeLesson[]>([]);
 
     const [pointsEarned, setPointsEarned] = useState<number | null>(null);
 
@@ -80,6 +83,24 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
     const [revealedHints, setRevealedHints] = useState<{ [index: number]: string }>({});
     const [hintNextUnlocksAt, setHintNextUnlocksAt] = useState<Date | null>(null);
     const [hintCountdown, setHintCountdown] = useState<string>("");
+
+    // Load the lessons that reference this challenge (learn ↔ practice loop)
+    useEffect(() => {
+        let cancelled = false;
+
+        getChallengeLessons(challenge.id)
+            .then((lessons) => {
+                if (!cancelled) setLinkedLessons(lessons);
+            })
+            .catch((error) => {
+                console.error("Error loading challenge lessons:", error);
+                if (!cancelled) setLinkedLessons([]);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [challenge.id]);
 
     // Load hint status on page load
     useEffect(() => {
@@ -438,8 +459,9 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
     const hasDownload = hasDownloadableFiles(challenge);
     const showEnvironmentSection = requiresInstance(challenge);
 
+    // wrapper widens past the card (max-w-4xl) only to fit the lesson sidebar at xl+, so the card never shrinks
     return (
-        <div className="space-y-6">
+        <div className={`space-y-6 mx-auto max-w-4xl ${linkedLessons.length > 0 ? "xl:max-w-[77.5rem]" : ""}`}>
             <Link
                 href="/challenges"
                 className="inline-flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors"
@@ -448,7 +470,8 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
                 {t('challenges.back')}
             </Link>
 
-            <div className="bg-card p-6 md:p-8 rounded-lg border border-border shadow-sm">
+            <div className={`grid items-start gap-6 ${linkedLessons.length > 0 ? "xl:grid-cols-[1fr_320px]" : ""}`}>
+                <div className="bg-card p-6 md:p-8 rounded-lg border border-border shadow-sm">
                 <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6 mb-8">
                     <div className="flex-1">
                         <h1 className="text-2xl md:text-3xl font-bold mb-3">{displayTitle}</h1>
@@ -836,6 +859,34 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
                             </p>
                         </div>
                     </div>
+                )}
+                </div>
+
+                {linkedLessons.length > 0 && (
+                    <aside className="bg-card p-6 rounded-lg border border-border shadow-sm">
+                        <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
+                            <BookOpen className="w-5 h-5" />
+                            {t('challenges.reviewLesson')}
+                        </h2>
+                        <ul className="space-y-3">
+                            {linkedLessons.map((lesson) => (
+                                <li key={lesson.lessonId}>
+                                    <Link
+                                        href={`/courses/${lesson.courseSlug}/lesson/${lesson.lessonId}`}
+                                        className="block rounded-lg border border-border p-3 hover:border-primary/50 hover:bg-muted/30 transition-colors"
+                                    >
+                                        <span className="block text-xs text-muted-foreground">
+                                            {pickLocalized(lesson.moduleTitle, lesson.moduleTitleDe, contentLocale)}
+                                        </span>
+                                        <span className="mt-1 block text-sm font-medium">
+                                            {/* strip OWASP-style id prefixes like "A07: " from the display title */}
+                                            {pickLocalized(lesson.lessonTitle, lesson.lessonTitleDe, contentLocale).replace(/^A\d+:\s*/, "")}
+                                        </span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </aside>
                 )}
             </div>
 

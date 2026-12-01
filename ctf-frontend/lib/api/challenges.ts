@@ -30,6 +30,33 @@ export async function getChallenge(id: string): Promise<Challenge> {
     throw error;
   }
 }
+export interface ChallengeLesson {
+  lessonId: number;
+  lessonTitle: string;
+  lessonTitleDe: string | null;
+  moduleId: number;
+  moduleTitle: string;
+  moduleTitleDe: string | null;
+  courseId: number;
+  courseSlug: string;
+  courseTitle: string;
+  courseTitleDe: string | null;
+}
+
+/** Lessons of published courses that reference this challenge. */
+export async function getChallengeLessons(
+  challengeId: string,
+): Promise<ChallengeLesson[]> {
+  try {
+    return await apiClient.get<ChallengeLesson[]>(
+      `/api/challenges/${challengeId}/lessons`,
+    );
+  } catch (error) {
+    console.error(`Failed to fetch lessons for challenge ${challengeId}:`, error);
+    throw error;
+  }
+}
+
 export async function getChallengesByCategory(
   category: string,
 ): Promise<Challenge[]> {

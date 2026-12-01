@@ -182,6 +182,7 @@
     "pts": "pts",
     "solved": "SOLVED",
     "back": "Back to Challenges",
+    "reviewLesson": "Stuck? Review this lesson",
     "points": "points",
     "solvedBy": "Solved by {{count}} users",
     "networkError": "Network error. Please check your connection.",
