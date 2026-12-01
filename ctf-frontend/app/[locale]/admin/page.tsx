@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "@/components/localized-link"
 import { Shield, Users, Flag, TrendingUp, BookOpen, Zap } from "lucide-react"
 import ContentTransfer from "@/components/admin/content-transfer"
+import StagingEnvironmentCard from "@/components/admin/staging-environment-card"
 import { getAdminStats, type AdminStats } from "@/lib/api/admin"
 import { useAuth } from '@/lib/hooks/use-auth'
 import { useRouter } from 'next/navigation'
@@ -74,49 +75,6 @@ export default function AdminDashboardPage() {
     )
   }
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-background py-12 px-4">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-center justify-center">
-            <p className="text-foreground">{t('admin.loading')}</p>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen bg-background py-12 px-4">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center">
-            <h1 className="text-2xl font-bold text-destructive mb-4">{t('admin.error')}</h1>
-            <p className="text-muted-foreground mb-4">{error}</p>
-            <Link
-              href="/challenges"
-              className="px-6 py-3 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors font-medium cursor-pointer"
-            >
-              {t('admin.goChallenges')}
-            </Link>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (!stats) {
-    return (
-      <div className="min-h-screen bg-background py-12 px-4">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-center justify-center">
-            <p className="text-destructive">{t('admin.loadFailed')}</p>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="min-h-screen bg-background py-12 px-4">
       <div className="max-w-7xl mx-auto">
@@ -153,60 +111,84 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
-          <StatCard
-            title={t('admin.totalChallenges')}
-            value={stats.totalChallenges}
-            icon={<Flag className="w-6 h-6" />}
-            color="primary"
-          />
-          <StatCard
-            title={t('admin.totalUsers')}
-            value={stats.totalUsers}
-            icon={<Users className="w-6 h-6" />}
-            color="primary"
-          />
-          <StatCard
-            title={t('admin.totalSubmissions')}
-            value={stats.totalSubmissions}
-            icon={<TrendingUp className="w-6 h-6" />}
-            color="primary"
-          />
-          <StatCard
-            title={t('admin.activeChallenges')}
-            value={stats.activeChallenges}
-            icon={<Shield className="w-6 h-6" />}
-            color="primary"
-          />
-        </div>
-
-        {/* Category Breakdown */}
-        <div className="bg-card border border-border rounded-lg p-6 mb-8">
-          <h2 className="text-2xl font-bold text-foreground mb-6">{t('admin.byCategory')}</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-            {stats.challengesByCategory.map((cat) => (
-              <div key={cat.category} className="bg-muted rounded-lg p-4">
-                <p className="text-sm text-muted-foreground mb-1 capitalize">{cat.category.replace("-", " ")}</p>
-                <p className="text-3xl font-bold text-foreground">{cat.count}</p>
-              </div>
-            ))}
+        {stats ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <StatCard
+              title={t('admin.totalChallenges')}
+              value={stats.totalChallenges}
+              icon={<Flag className="w-6 h-6" />}
+              color="primary"
+            />
+            <StatCard
+              title={t('admin.totalUsers')}
+              value={stats.totalUsers}
+              icon={<Users className="w-6 h-6" />}
+              color="primary"
+            />
+            <StatCard
+              title={t('admin.totalSubmissions')}
+              value={stats.totalSubmissions}
+              icon={<TrendingUp className="w-6 h-6" />}
+              color="primary"
+            />
+            <StatCard
+              title={t('admin.activeChallenges')}
+              value={stats.activeChallenges}
+              icon={<Shield className="w-6 h-6" />}
+              color="primary"
+            />
           </div>
-        </div>
-
-        {/* Difficulty Breakdown */}
-        <div className="bg-card border border-border rounded-lg p-6 mb-8">
-          <h2 className="text-2xl font-bold text-foreground mb-6">{t('admin.byDifficulty')}</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {stats.challengesByDifficulty.map((diff) => (
-              <div key={diff.difficulty} className="bg-muted rounded-lg p-4">
-                <p className="text-sm text-muted-foreground mb-1 capitalize">{diff.difficulty}</p>
-                <p className="text-3xl font-bold text-foreground">{diff.count}</p>
-              </div>
-            ))}
+        ) : isLoading ? (
+          <div className="bg-card border border-border rounded-lg p-6 mb-8 flex items-center justify-center gap-3">
+            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
+            <p className="text-foreground">{t('admin.loading')}</p>
           </div>
-        </div>
+        ) : (
+          <div className="bg-card border border-destructive/40 rounded-lg p-6 mb-8">
+            <h2 className="text-lg font-semibold text-destructive mb-1">{t('admin.error')}</h2>
+            <p className="text-muted-foreground mb-4">{error ?? t('admin.loadFailed')}</p>
+            <Link
+              href="/challenges"
+              className="inline-block px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors font-medium cursor-pointer"
+            >
+              {t('admin.goChallenges')}
+            </Link>
+          </div>
+        )}
 
-          <ContentTransfer />      
+        <StagingEnvironmentCard />
+
+        {stats ? (
+          <>
+            {/* Category Breakdown */}
+            <div className="bg-card border border-border rounded-lg p-6 mb-8">
+              <h2 className="text-2xl font-bold text-foreground mb-6">{t('admin.byCategory')}</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                {stats.challengesByCategory.map((cat) => (
+                  <div key={cat.category} className="bg-muted rounded-lg p-4">
+                    <p className="text-sm text-muted-foreground mb-1 capitalize">{cat.category.replace("-", " ")}</p>
+                    <p className="text-3xl font-bold text-foreground">{cat.count}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Difficulty Breakdown */}
+            <div className="bg-card border border-border rounded-lg p-6 mb-8">
+              <h2 className="text-2xl font-bold text-foreground mb-6">{t('admin.byDifficulty')}</h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {stats.challengesByDifficulty.map((diff) => (
+                  <div key={diff.difficulty} className="bg-muted rounded-lg p-4">
+                    <p className="text-sm text-muted-foreground mb-1 capitalize">{diff.difficulty}</p>
+                    <p className="text-3xl font-bold text-foreground">{diff.count}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : null}
+
+        <ContentTransfer />
       </div>
     </div>
   )

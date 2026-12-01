@@ -17,7 +17,10 @@ import {
   ArrowLeft,
 } from "lucide-react"
 import { useAuth } from "@/lib/hooks/use-auth"
+import { useTranslation } from "react-i18next"
 import TipTapEditor from "@/components/tiptap-editor"
+import { getAllChallenges } from "@/lib/api/challenges"
+import type { Challenge } from "@/lib/types"
 import {
   getAllCoursesAdmin,
   createCourse,
@@ -40,12 +43,14 @@ import { revalidateCourses } from "@/lib/actions/admin"
 
 export default function AdminCoursesPage() {
   const { auth, isLoading: authLoading } = useAuth()
+  const { t } = useTranslation()
   const router = useRouter()
   const withLocale = useLocalePath()
 
   const [courses, setCourses] = useState<CourseAdmin[]>([])
   const [modules, setModules] = useState<ModuleAdmin[]>([])
   const [lessons, setLessons] = useState<LessonAdmin[]>([])
+  const [challenges, setChallenges] = useState<Challenge[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -75,15 +80,17 @@ export default function AdminCoursesPage() {
       setIsLoading(true)
       setError(null)
 
-      const [coursesData, modulesData, lessonsData] = await Promise.all([
+      const [coursesData, modulesData, lessonsData, challengesData] = await Promise.all([
         getAllCoursesAdmin(),
         getAllModulesAdmin(),
         getAllLessonsAdmin(),
+        getAllChallenges(),
       ])
 
       setCourses(coursesData)
       setModules(modulesData)
       setLessons(lessonsData)
+      setChallenges(challengesData)
     } catch (err) {
       console.error("Failed to load data:", err)
       setError(err instanceof Error ? err.message : "Failed to load data")
@@ -111,7 +118,11 @@ export default function AdminCoursesPage() {
     setModalType(type)
 
     if (item) {
-      setEditingItem(item)
+      setEditingItem(
+        type === "lesson"
+          ? { ...item, challengeIds: item.challengeIds ?? [] }
+          : item
+      )
     } else {
       if (type === "course") {
         setEditingItem({
@@ -135,6 +146,7 @@ export default function AdminCoursesPage() {
           keyTakeaways: [],
           videoUrl: "",
           orderIndex: 0,
+          challengeIds: [],
         })
       }
     }
@@ -204,6 +216,8 @@ export default function AdminCoursesPage() {
       alert(err instanceof Error ? err.message : "Failed to update publish status")
     }
   }
+
+  const selectedChallengeIds: string[] = editingItem?.challengeIds ?? []
 
   if (authLoading || isLoading) {
     return (
@@ -652,6 +666,49 @@ export default function AdminCoursesPage() {
                         }
                         className="w-full cursor-text rounded-lg border border-border bg-background px-3 py-2"
                       />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-sm font-medium">
+                        {t("courses.practice")}
+                      </label>
+                      <div className="max-h-56 space-y-2 overflow-y-auto rounded-lg border border-border bg-background p-3">
+                        {challenges.length === 0 ? (
+                          <p className="text-sm text-muted-foreground">
+                            {t("admin.noChallenges")}
+                          </p>
+                        ) : (
+                          challenges.map((challenge) => (
+                            <label
+                              key={challenge.id}
+                              className="flex cursor-pointer items-start gap-2 text-sm"
+                            >
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 cursor-pointer"
+                                checked={selectedChallengeIds.includes(challenge.id)}
+                                onChange={(e) => {
+                                  const nextIds = e.target.checked
+                                    ? [...selectedChallengeIds, challenge.id]
+                                    : selectedChallengeIds.filter(
+                                        (id) => id !== challenge.id
+                                      )
+                                  setEditingItem({
+                                    ...editingItem,
+                                    challengeIds: nextIds,
+                                  })
+                                }}
+                              />
+                              <span>
+                                <span className="font-medium text-foreground">
+                                  {challenge.title}
+                                </span>{" "}
+                                <span className="text-muted-foreground">{challenge.id}</span>
+                              </span>
+                            </label>
+                          ))
+                        )}
+                      </div>
                     </div>
 
                     <div>

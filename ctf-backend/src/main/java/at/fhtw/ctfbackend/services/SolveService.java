@@ -1,18 +1,26 @@
 package at.fhtw.ctfbackend.services;
 
+import at.fhtw.ctfbackend.dto.LeaderboardEntryDto;
 import at.fhtw.ctfbackend.dto.SolveResponse;
 import at.fhtw.ctfbackend.entity.ChallengeEntity;
 import at.fhtw.ctfbackend.entity.Solve;
 import at.fhtw.ctfbackend.entity.UserEntity;
 import at.fhtw.ctfbackend.repository.ChallengeRepository;
 import at.fhtw.ctfbackend.repository.SolveRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,18 +30,30 @@ public class SolveService {
     private final SolveRepository solveRepository;
     private final ChallengeRepository challengeRepository;
     private final UserService userService;
+    private final StringRedisTemplate redis;
+    private final ObjectMapper objectMapper;
+    private final boolean scoreboardCacheEnabled;
+    private static final String SCOREBOARD_KEY = "ctf:scoreboard:top-solvers:100:v2";
+    private static final Duration SCOREBOARD_TTL = Duration.ofSeconds(30);
+    private static final TypeReference<List<LeaderboardEntryDto>> SCOREBOARD_TYPE = new TypeReference<>() {};
     private static final Logger logger = LoggerFactory.getLogger(
-        FlagService.class
+        SolveService.class
     );
 
     public SolveService(
         SolveRepository solveRepository,
         ChallengeRepository challengeRepository,
-        UserService userService
+        UserService userService,
+        StringRedisTemplate redis,
+        ObjectMapper objectMapper,
+        @Value("${app.scoreboard-cache.enabled:false}") boolean scoreboardCacheEnabled
     ) {
         this.solveRepository = solveRepository;
         this.challengeRepository = challengeRepository;
         this.userService = userService;
+        this.redis = redis;
+        this.objectMapper = objectMapper;
+        this.scoreboardCacheEnabled = scoreboardCacheEnabled;
     }
 
     /**
@@ -154,19 +174,50 @@ public class SolveService {
     /**
      * Get top solvers by number of challenges solved
      * @param limit Maximum number of top solvers to return
-     * @return Map of username to solve count
+     * @return Leaderboard rows, ordered by solve count
      */
-    public Map<String, Long> getTopSolvers(int limit) {
+    public List<LeaderboardEntryDto> getTopSolvers(int limit) {
+        // Cache only the request issued by the scoreboard; arbitrary limits never create keys.
+        if (!scoreboardCacheEnabled || limit != 100) {
+            return queryTopSolvers(limit);
+        }
+        try {
+            String cached = redis.opsForValue().get(SCOREBOARD_KEY);
+            if (cached != null) {
+                List<LeaderboardEntryDto> result = objectMapper.readValue(cached, SCOREBOARD_TYPE);
+                if (result != null) {
+                    return result;
+                }
+            }
+        } catch (DataAccessException | JsonProcessingException e) {
+            logger.debug("Scoreboard cache read failed; using PostgreSQL ({})", e.getClass().getSimpleName());
+            return queryTopSolvers(limit);
+        }
+
+        List<LeaderboardEntryDto> result = queryTopSolvers(limit);
+        try {
+            redis.opsForValue().set(SCOREBOARD_KEY, objectMapper.writeValueAsString(result), SCOREBOARD_TTL);
+        } catch (DataAccessException | JsonProcessingException e) {
+            logger.debug("Scoreboard cache write failed ({})", e.getClass().getSimpleName());
+        }
+        return result;
+    }
+
+    private List<LeaderboardEntryDto> queryTopSolvers(int limit) {
         Pageable pageable = PageRequest.of(0, limit);
-        List<Object[]> results = solveRepository.findTopSolvers(pageable);
-        return results
+        return solveRepository
+            .findTopSolvers(pageable)
             .stream()
-            .collect(
-                Collectors.toMap(
-                    result -> (String) result[0],
-                    result -> (Long) result[1]
-                )
-            );
+            .map(row -> {
+                String username = (String) row[0];
+                String displayName = (String) row[1];
+                return new LeaderboardEntryDto(
+                    username,
+                    displayName == null || displayName.isBlank() ? username : displayName,
+                    (Long) row[2]
+                );
+            })
+            .toList();
     }
 
     /**

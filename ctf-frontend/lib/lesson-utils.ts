@@ -1,3 +1,5 @@
+import type { Challenge } from "@/lib/types"
+
 export interface TocHeading {
   id: string
   text: string
@@ -42,3 +44,18 @@ export function extractAllHeadings(content?: string, detailedExplanation?: strin
 }
 
 export type { TocHeading as TableOfContentsHeading }
+
+/**
+ * Keep only the linked challenges that still exist, preserving the lesson's
+ * configured order. Deleted challenge ids are dropped silently.
+ */
+export function resolveLinkedChallenges(
+  challengeIds: string[] | null | undefined,
+  challenges: Challenge[],
+): Challenge[] {
+  if (!challengeIds?.length) return []
+  const byId = new Map(challenges.map((challenge) => [challenge.id, challenge]))
+  return challengeIds
+    .map((id) => byId.get(id))
+    .filter((challenge): challenge is Challenge => challenge !== undefined)
+}

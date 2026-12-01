@@ -168,7 +168,11 @@ The terminal gateway accepts WebSocket connections and then opens SSH sessions t
 
 ### 4.1 Current GitHub Actions deployment approach
 
-The workflow is triggered on pushes to `master` or `main` and executes on a self-hosted runner.
+> The following describes the native deployment retained as a migration/rollback
+> reference. For the new CI-gated Compose live/test flow and the still-required
+> production cutover, see [Compose deployment](14-compose-deployment.md).
+
+The workflow is triggered on pushes to `master` and executes on a self-hosted runner.
 
 Relevant environment configuration after terminal remediation:
 

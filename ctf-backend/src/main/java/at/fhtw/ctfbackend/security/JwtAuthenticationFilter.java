@@ -1,5 +1,6 @@
 package at.fhtw.ctfbackend.security;
 
+import at.fhtw.ctfbackend.config.AuthCookieProperties;
 import at.fhtw.ctfbackend.entity.UserEntity;
 import at.fhtw.ctfbackend.services.UserService;
 import jakarta.servlet.FilterChain;
@@ -26,11 +27,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     );
     private final JwtUtil jwtUtil;
     private final UserService userService;
+    private final String cookieName;
 
     public JwtAuthenticationFilter(JwtUtil jwtUtil,
-                                   UserService userService) {
+                                   UserService userService,
+                                   AuthCookieProperties authCookieProperties) {
         this.jwtUtil = jwtUtil;
         this.userService = userService;
+        this.cookieName = authCookieProperties.getCookieName();
     }
 
     @Override
@@ -131,7 +135,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             } else {
                 logger.debug(
-                    "Invalid or expired JWT token in auth_token cookie"
+                    "Invalid or expired JWT token in {} cookie",
+                    cookieName
                 );
             }
         }
@@ -144,7 +149,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (cookies != null) {
             return Arrays
                 .stream(cookies)
-                .filter(cookie -> "auth_token".equals(cookie.getName()))
+                .filter(cookie -> cookieName.equals(cookie.getName()))
                 .map(Cookie::getValue)
                 .findFirst()
                 .orElse(null);

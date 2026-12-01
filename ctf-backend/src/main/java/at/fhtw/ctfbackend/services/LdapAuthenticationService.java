@@ -14,12 +14,17 @@ import javax.naming.ConfigurationException;
 import javax.naming.Context;
 import javax.naming.NamingException;
 import javax.naming.NoInitialContextException;
+import javax.naming.directory.Attribute;
+import javax.naming.directory.Attributes;
 import javax.naming.directory.DirContext;
 import javax.naming.directory.InitialDirContext;
 import java.util.Hashtable;
 
 @Service
 public class LdapAuthenticationService {
+
+    /** Outcome of a login attempt; the full name is only populated when the directory exposes it. */
+    public record Result(boolean authenticated, String fullName) {}
 
     private static final Logger logger = LoggerFactory.getLogger(LdapAuthenticationService.class);
 
@@ -37,9 +42,9 @@ public class LdapAuthenticationService {
         this.timeoutMs = timeoutMs;
     }
 
-    public boolean authenticate(String username, String password) {
+    public Result authenticate(String username, String password) {
         if (isBlank(username) || isBlank(password)) {
-            return false;
+            return new Result(false, null);
         }
 
         String userId = normalizeUserId(username);
@@ -57,7 +62,7 @@ public class LdapAuthenticationService {
         DirContext context = null;
         try {
             context = new InitialDirContext(env);
-            return true;
+            return new Result(true, readFullName(context, bindDn, userId));
         } catch (AuthenticationException ex) {
             // Bad credentials are expected; do not bubble the bind DN or
             // any inner message into logs. AuthenticationException.getMessage()
@@ -65,7 +70,7 @@ public class LdapAuthenticationService {
             // keeps the LogSafe discipline uniform across the backend.
             logger.warn("LDAP authentication failed for userId={}: {}",
                     LogSafe.sanitizeIdentifier(userId), LogSafe.sanitizeThrowable(ex));
-            return false;
+            return new Result(false, null);
         } catch (CommunicationException ex) {
             Throwable rootCause = ex.getRootCause() != null ? ex.getRootCause() : ex;
             String causeMessage = rootCause.getMessage() != null ? rootCause.getMessage().toLowerCase() : "";
@@ -114,6 +119,43 @@ public class LdapAuthenticationService {
                 }
             }
         }
+    }
+
+    /**
+     * Read the full name from the entry the user just bound as. A failure here
+     * must never fail the login: the DB keeps the username as fallback.
+     */
+    private String readFullName(DirContext context, String bindDn, String userId) {
+        try {
+            Attributes attributes = context.getAttributes(
+                    bindDn, new String[] {"displayName", "cn", "givenName", "sn"});
+            String name = attributeText(attributes, "displayName");
+            if (name == null) {
+                name = attributeText(attributes, "cn");
+            }
+            if (name == null) {
+                String given = attributeText(attributes, "givenName");
+                String family = attributeText(attributes, "sn");
+                name = String.join(" ",
+                        given == null ? "" : given,
+                        family == null ? "" : family).trim();
+            }
+            return name == null || name.isBlank() ? null : name;
+        } catch (NamingException ex) {
+            logger.debug("LDAP full-name lookup failed for userId={} ({})",
+                    LogSafe.sanitizeIdentifier(userId), ex.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private String attributeText(Attributes attributes, String id) throws NamingException {
+        Attribute attribute = attributes.get(id);
+        if (attribute == null) {
+            return null;
+        }
+        Object value = attribute.get();
+        String text = value == null ? null : value.toString().trim();
+        return text == null || text.isEmpty() ? null : text;
     }
 
     private String buildBindDn(String userId) {

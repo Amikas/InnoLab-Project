@@ -1,5 +1,6 @@
 package at.fhtw.ctfbackend.security;
 
+import at.fhtw.ctfbackend.config.AuthCookieProperties;
 import at.fhtw.ctfbackend.entity.UserEntity;
 import at.fhtw.ctfbackend.services.UserService;
 import jakarta.servlet.FilterChain;
@@ -49,7 +50,8 @@ class AdminAuthorizationTest {
     @BeforeEach
     void setUp() {
         jwtUtil = new JwtUtil(TEST_SECRET);
-        filter = new JwtAuthenticationFilter(jwtUtil, userService);
+        filter = new JwtAuthenticationFilter(jwtUtil, userService,
+                new AuthCookieProperties("auth_token"));
         SecurityContextHolder.clearContext();
         lenient().when(request.getMethod()).thenReturn("GET");
     }
@@ -132,6 +134,42 @@ class AdminAuthorizationTest {
 
         var auth = SecurityContextHolder.getContext().getAuthentication();
         assertNull(auth);
+    }
+
+    @Test
+    void customCookieNameIsUsedForJwtExtraction() throws Exception {
+        filter = new JwtAuthenticationFilter(jwtUtil, userService,
+                new AuthCookieProperties("auth_token_test"));
+        String token = jwtUtil.generateToken("testuser", false);
+        when(request.getCookies()).thenReturn(new Cookie[]{
+                new Cookie("auth_token_test", token)});
+
+        UserEntity user = UserEntity.builder()
+                .username("testuser")
+                .isAdmin(false)
+                .isActive(true)
+                .build();
+        when(userService.findByUsername("testuser")).thenReturn(Optional.of(user));
+
+        filter.doFilterInternal(request, response, filterChain);
+
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        assertNotNull(auth);
+        assertEquals("testuser", auth.getName());
+    }
+
+    @Test
+    void configuredCookieNameDoesNotReadTheDefaultCookie() throws Exception {
+        filter = new JwtAuthenticationFilter(jwtUtil, userService,
+                new AuthCookieProperties("auth_token_test"));
+        String token = jwtUtil.generateToken("testuser", false);
+        when(request.getCookies()).thenReturn(new Cookie[]{
+                new Cookie("auth_token", token)});
+
+        filter.doFilterInternal(request, response, filterChain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(filterChain, times(1)).doFilter(request, response);
     }
 
     @Test

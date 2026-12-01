@@ -1,5 +1,6 @@
 package at.fhtw.ctfbackend.services;
 
+import at.fhtw.ctfbackend.config.DeploymentProperties;
 import at.fhtw.ctfbackend.controller.EnvironmentStartException;
 import at.fhtw.ctfbackend.entity.ChallengeEntity;
 import at.fhtw.ctfbackend.entity.ChallengeInstanceEntity;
@@ -19,6 +20,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,26 +30,30 @@ public class EnvironmentService {
 
     private static final Logger logger = LoggerFactory.getLogger(EnvironmentService.class);
 
+    private static final Pattern NETWORK_NOT_FOUND =
+            Pattern.compile("network\\s+[^\\s]+\\s+not found");
+
     private final DockerService dockerService;
     private final ChallengeInstanceRepository instanceRepo;
     private final ChallengeRepository challengeRepo;
     private final UserService userService;
+    private final DeploymentProperties deploymentProperties;
 
     // Thread-safe port allocation tracking
     private final Set<Integer> allocatedPorts = ConcurrentHashMap.newKeySet();
-    private static final int SSH_BASE = 30000;
-    private static final int PORT_RANGE = 1000;
 
     public EnvironmentService(
             ChallengeInstanceRepository instanceRepo,
             DockerService dockerService,
             ChallengeRepository challengeRepo,
-            UserService userService) {
+            UserService userService,
+            DeploymentProperties deploymentProperties) {
 
         this.instanceRepo = instanceRepo;
         this.dockerService = dockerService;
         this.challengeRepo = challengeRepo;
         this.userService = userService;
+        this.deploymentProperties = deploymentProperties;
 
         // Initialize with existing allocated ports
         loadAllocatedPorts();
@@ -76,7 +82,7 @@ public class EnvironmentService {
 
         for (int attempt = 0; attempt < maxRetries; attempt++) {
             try {
-                sshPort = allocatePort(SSH_BASE);
+                sshPort = allocatePort(deploymentProperties.getSshPortBase());
                 break; // Success
             } catch (RuntimeException e) {
                 if (attempt == maxRetries - 1) {
@@ -91,7 +97,7 @@ public class EnvironmentService {
 
         // 5. Create instance entry
         String instanceId = UUID.randomUUID().toString();
-        String containerName = "ctf-" + instanceId.substring(0, 8); // Shorter container names
+        String containerName = createContainerName(instanceId);
 
         ChallengeInstanceEntity inst = new ChallengeInstanceEntity();
         inst.setInstanceId(instanceId);
@@ -216,7 +222,7 @@ public class EnvironmentService {
         // Allocate SSH port
         int sshPort;
         try {
-            sshPort = allocatePort(SSH_BASE);
+            sshPort = allocatePort(deploymentProperties.getSshPortBase());
         } catch (RuntimeException e) {
             throw new EnvironmentStartException(
                     "All environment slots are currently in use. Please stop an existing environment or try again in a few minutes.",
@@ -228,7 +234,7 @@ public class EnvironmentService {
 
         // Create instance entry
         String instanceId = UUID.randomUUID().toString();
-        String containerName = "ctf-" + instanceId.substring(0, 8);
+        String containerName = createContainerName(instanceId);
 
         ChallengeInstanceEntity inst = new ChallengeInstanceEntity();
         inst.setInstanceId(instanceId);
@@ -281,7 +287,7 @@ public class EnvironmentService {
                     "The environment service is temporarily unavailable. Please try again in a few minutes.",
                     msg, HttpStatus.SERVICE_UNAVAILABLE, e);
         }
-        if (msg.contains("network ctf-network not found")
+        if (NETWORK_NOT_FOUND.matcher(msg).find()
                 || msg.contains("Failed to ensure Docker network")
                 || msg.contains("Failed to create Docker network")) {
             return new EnvironmentStartException(
@@ -312,7 +318,7 @@ public class EnvironmentService {
 
         for (int attempt = 0; attempt < 50; attempt++) { // Try up to 50 ports
             // Add some randomness to avoid predictable port allocation
-            int offset = random.nextInt(PORT_RANGE);
+            int offset = random.nextInt(DeploymentProperties.PORT_RANGE);
             int port = basePort + offset;
 
             // Skip if already tried
@@ -336,7 +342,7 @@ public class EnvironmentService {
         }
 
         // If we can't find a port in the randomized range, try sequentially
-        for (int offset = 0; offset < PORT_RANGE; offset++) {
+        for (int offset = 0; offset < DeploymentProperties.PORT_RANGE; offset++) {
             int port = basePort + offset;
 
             if (!allocatedPorts.contains(port) && isPortAvailable(port)) {
@@ -345,7 +351,8 @@ public class EnvironmentService {
             }
         }
 
-        throw new RuntimeException("No available ports in range " + basePort + "-" + (basePort + PORT_RANGE));
+        throw new RuntimeException("No available ports in range " + basePort + "-"
+                + (basePort + DeploymentProperties.PORT_RANGE - 1));
     }
 
     /**
@@ -433,9 +440,10 @@ public class EnvironmentService {
     }
 
     /**
-     * Check if port is available by checking Docker and system usage
+     * Check if port is available by checking Docker and system usage.
+     * Package-private so start-path tests can avoid Docker and real binds.
      */
-    private boolean isPortAvailable(int port) {
+    boolean isPortAvailable(int port) {
         // 1. First check if Docker is already using this port
         if (isPortUsedByDocker(port)) {
             return false;
@@ -504,6 +512,11 @@ public class EnvironmentService {
     }
 
     // ===== UTILITY METHODS =====
+
+    private String createContainerName(String instanceId) {
+        return deploymentProperties.getResourcePrefix()
+                + instanceId.substring(0, 8);
+    }
 
     private String generateFlag(String challengeId) {
         // 16-byte entropy (32 hex chars) — comfortable margin over the

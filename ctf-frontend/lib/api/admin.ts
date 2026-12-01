@@ -9,6 +9,33 @@ export interface AdminStats {
     challengesByDifficulty: Array<{ difficulty: string; count: number }>
 }
 
+export type StagingState =
+    | 'disabled'
+    | 'stopped'
+    | 'starting'
+    | 'running'
+    | 'stopping'
+    | 'error'
+
+export interface AdminStagingStatus {
+    state: StagingState
+    expiresAt?: string
+    release?: string
+    url?: string
+}
+
+export async function getStagingStatus(): Promise<AdminStagingStatus> {
+    return apiClient.get('/api/admin/staging')
+}
+
+export async function startStagingEnvironment(): Promise<AdminStagingStatus> {
+    return apiClient.post('/api/admin/staging/start')
+}
+
+export async function finishStagingEnvironment(): Promise<AdminStagingStatus> {
+    return apiClient.post('/api/admin/staging/finish')
+}
+
 export interface AdminUser {
     id: number
     username: string

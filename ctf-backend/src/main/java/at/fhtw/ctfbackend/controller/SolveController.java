@@ -1,5 +1,6 @@
 package at.fhtw.ctfbackend.controller;
 
+import at.fhtw.ctfbackend.dto.LeaderboardEntryDto;
 import at.fhtw.ctfbackend.dto.SolveResponse;
 import at.fhtw.ctfbackend.services.SolveService;
 import org.springframework.http.ResponseEntity;
@@ -89,12 +90,11 @@ public class SolveController {
     /**
      * Get top solvers by number of challenges solved
      * @param limit Maximum number of top solvers to return (default: 10)
-     * @return Map of username to solve count
+     * @return Leaderboard rows, ordered by solve count
      */
     @GetMapping("/top-solvers")
-    public ResponseEntity<Map<String, Long>> getTopSolvers(@RequestParam(defaultValue = "10") int limit) {
-        Map<String, Long> topSolvers = solveService.getTopSolvers(limit);
-        return ResponseEntity.ok(topSolvers);
+    public ResponseEntity<List<LeaderboardEntryDto>> getTopSolvers(@RequestParam(defaultValue = "10") int limit) {
+        return ResponseEntity.ok(solveService.getTopSolvers(limit));
     }
 
     /**

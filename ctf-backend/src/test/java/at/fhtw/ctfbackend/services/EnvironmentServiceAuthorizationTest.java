@@ -1,5 +1,6 @@
 package at.fhtw.ctfbackend.services;
 
+import at.fhtw.ctfbackend.config.DeploymentProperties;
 import at.fhtw.ctfbackend.controller.EnvironmentStartException;
 import at.fhtw.ctfbackend.entity.ChallengeInstanceEntity;
 import org.springframework.http.HttpStatus;
@@ -50,7 +51,8 @@ class EnvironmentServiceAuthorizationTest {
 
     @BeforeEach
     void setUp() {
-        environmentService = new EnvironmentService(instanceRepo, dockerService, challengeRepo, userService);
+        environmentService = new EnvironmentService(instanceRepo, dockerService, challengeRepo, userService,
+                new DeploymentProperties("ctf-network", "ctf-", 30000, "0.0.0.0"));
         lenient().when(instanceRepo.findAll()).thenReturn(List.of());
     }
 
@@ -145,6 +147,16 @@ class EnvironmentServiceAuthorizationTest {
     void toUserFriendly_missingNetwork_tellsUserNetworkCouldNotBeCreated() {
         EnvironmentStartException ex = EnvironmentService.toUserFriendly(
                 new RuntimeException("Failed to ensure Docker network 'ctf-network': network ctf-network not found"));
+
+        assertEquals("The challenge network could not be created. Please contact an administrator.",
+                ex.getUserMessage());
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, ex.getStatus());
+    }
+
+    @Test
+    void toUserFriendly_missingConfiguredNetwork_tellsUserNetworkCouldNotBeCreated() {
+        EnvironmentStartException ex = EnvironmentService.toUserFriendly(
+                new RuntimeException("docker: network ctf-test-challenges not found"));
 
         assertEquals("The challenge network could not be created. Please contact an administrator.",
                 ex.getUserMessage());

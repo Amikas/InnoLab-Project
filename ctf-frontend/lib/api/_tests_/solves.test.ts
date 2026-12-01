@@ -30,20 +30,21 @@ describe('solves api', () => {
         expect(url).toContain('limit=5')
     })
 
-    it('sorts top solvers by solve count and breaks ties by username', async () => {
+    it('preserves the server ranking and display names for top solvers', async () => {
+        const leaderboard = [
+            { username: 'alice', displayName: 'Alice Adams', solveCount: 3 },
+            { username: 'charlie', displayName: 'Charlie Chen', solveCount: 3 },
+            { username: 'bob', displayName: 'Bob Brown', solveCount: 1 },
+        ]
         ;(global.fetch as any).mockResolvedValueOnce({
             ok: true,
             status: 200,
             headers: { get: (name: string) => name === 'Content-Type' ? 'application/json' : null },
-            json: async () => ({ bob: 1, charlie: 3, alice: 3 }),
+            json: async () => leaderboard,
         } as any)
         const res = await getTopSolvers(3)
         expect(res.success).toBe(true)
-        expect(res.data).toEqual([
-            { username: 'alice', solveCount: 3 },
-            { username: 'charlie', solveCount: 3 },
-            { username: 'bob', solveCount: 1 },
-        ])
+        expect(res.data).toEqual(leaderboard)
         const url = (global.fetch as any).mock.calls[0][0]
         expect(url).toContain('limit=3')
     })

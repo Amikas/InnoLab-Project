@@ -128,7 +128,7 @@ Creates a solve record and automatically cleans up running Docker instances.
 | `GET /api/solves/challenge/{challengeId}/count` | `{ "count": 42 }` |
 | `GET /api/solves/challenge/{challengeId}/stats` | Full statistics |
 | `GET /api/solves/recent?limit=10` | Recent solves (activity feed) |
-| `GET /api/solves/top-solvers?limit=10` | Leaderboard: `{ "username": count }` |
+| `GET /api/solves/top-solvers?limit=10` | Leaderboard: `[{ "username", "displayName", "solveCount" }]` (displayName falls back to username) |
 | `GET /api/solves/most-solved?limit=10` | Most solved challenges |
 | `GET /api/solves/category/{category}` | Filter by category |
 | `GET /api/solves/difficulty/{difficulty}` | Filter by difficulty |

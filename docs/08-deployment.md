@@ -1,5 +1,11 @@
 # Deployment
 
+> **New live/test deployment:** see [Compose Live/Test Deployment](14-compose-deployment.md).
+> The native-production sections below describe the existing installation and
+> its rollback reference until the controlled Compose cutover is complete.
+> `.github/workflows/deploy.yml` now deploys Compose only when called after CI;
+> it no longer independently triggers native production deployments.
+
 ---
 
 ## Docker Compose (Local Development)
@@ -45,9 +51,15 @@ docker compose up -d
 
 ## Production (Native, GitHub Actions)
 
+### Production Host
+
+- Host: `inno1-bif3-p1-w25.cs.technikum-wien.at`
+- SSH: `ssh student@inno1-bif3-p1-w25.cs.technikum-wien.at`
+- Deploy directory: `/opt/ctf`
+
 ### Deploy Workflow (`.github/workflows/deploy.yml`)
 
-Triggered on push to `master`/`main`, runs on self-hosted runner.
+Triggered on push to `master`, runs on self-hosted runner.
 
 ```yaml
 env:
@@ -112,7 +124,7 @@ env:
 
 ### CI Pipeline (`.github/workflows/ci.yml`)
 
-Triggered on push/PR to `main`/`master`/`dev`.
+Triggered on push/PR to `master`.
 
 | Job | Description |
 |-----|-------------|
@@ -120,7 +132,7 @@ Triggered on push/PR to `main`/`master`/`dev`.
 | `frontend` | Node 20, `npm ci`, `npm audit`, ESLint, Vitest + coverage |
 | `backend` | Java 21, Maven Checkstyle, tests, JAR build |
 | `integration-tests` | PostgreSQL 16 service, integration tests (currently skipped) |
-| `docker` | Build & push to Docker Hub (`aminkasmi06/ctf*`), Trivy scan (main/master only) |
+| `docker` | Build & push to Docker Hub (`aminkasmi06/ctf*`), Trivy scan (master only) |
 | `notify` | Slack notification on failure |
 
 ### Production File Layout

@@ -17,7 +17,13 @@ const { authState, router } = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/en/admin/import-export' }))
 vi.mock('@/lib/hooks/use-auth', () => ({ useAuth: () => authState }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-vi.mock('@/lib/api/admin', () => ({ getAdminStats: vi.fn(), getAllCoursesAdmin: vi.fn() }))
+vi.mock('@/lib/api/admin', () => ({
+  getAdminStats: vi.fn(),
+  getAllCoursesAdmin: vi.fn(),
+  getStagingStatus: vi.fn().mockResolvedValue({ state: 'disabled' }),
+  startStagingEnvironment: vi.fn(),
+  finishStagingEnvironment: vi.fn(),
+}))
 vi.mock('@/lib/api/challenges', () => ({ getAllChallenges: vi.fn() }))
 vi.mock('@/lib/api/content-transfer', () => ({
   exportContent: vi.fn(),

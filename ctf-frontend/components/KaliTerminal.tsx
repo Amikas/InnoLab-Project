@@ -108,8 +108,8 @@ export default function KaliTerminal({ instanceId, sshPort, containerName, onClo
         setContextMenu(null);
     }, [sendText]);
     useEffect(() => {
-        if (!sshPort || !instanceId || !terminalRef.current || isInitializedRef.current) {
-            if (!sshPort || !instanceId) {
+        if (!instanceId || !containerName || !sshPort || sshPort <= 0 || !terminalRef.current || isInitializedRef.current) {
+            if (!instanceId || !containerName || !sshPort || sshPort <= 0) {
                 setConnectionStatus("missing_props");
             }
             return;
@@ -144,8 +144,11 @@ export default function KaliTerminal({ instanceId, sshPort, containerName, onClo
                 term.focus();
             }, 100);
             const terminalUrl = process.env.NEXT_PUBLIC_TERMINAL_URL || "ws://localhost:3001";
-            const wsUrl = `${terminalUrl}/?instanceId=${instanceId}&containerName=${containerName || `ctf-${instanceId.substring(0, 8)}`}&sshPort=${sshPort}`;
-            const ws = new WebSocket(wsUrl);
+            const wsUrl = new URL(terminalUrl);
+            wsUrl.searchParams.set("instanceId", instanceId);
+            wsUrl.searchParams.set("containerName", containerName);
+            wsUrl.searchParams.set("sshPort", String(sshPort));
+            const ws = new WebSocket(wsUrl.toString());
             ws.binaryType = 'arraybuffer';
             wsRef.current = ws;
             ws.onopen = () => {
@@ -275,7 +278,7 @@ export default function KaliTerminal({ instanceId, sshPort, containerName, onClo
             default: return "Disconnected";
         }
     };
-    if (!sshPort || !instanceId) {
+    if (!instanceId || !containerName || !sshPort || sshPort <= 0) {
         return (
             <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
                 <div className="bg-card border border-border rounded-lg shadow-2xl w-full max-w-md p-6">

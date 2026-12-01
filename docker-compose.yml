@@ -2,7 +2,16 @@ networks:
   ctf-network:
     driver: bridge
     name: ctf-network
+  cache:
+    internal: true
 services:
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "24mb", "--maxmemory-policy", "allkeys-lru"]
+    tmpfs: [/data]
+    networks: [cache]
+    mem_limit: 64m
+
   terminal:
     container_name: terminal
     build:
@@ -35,6 +44,7 @@ services:
       - "8080:8080"
     networks:
       - ctf-network
+      - cache
     depends_on:
       - db
       - terminal
@@ -42,6 +52,8 @@ services:
       - JWT_SECRET=${JWT_SECRET}
       - APP_CORS_ALLOWED_ORIGINS=${APP_CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:3002,http://inno1-bif3-p1-w25.cs.technikum-wien.at:3000,http://inno1-bif3-p1-w25.cs.technikum-wien.at,https://inno1-bif3-p1-w25.cs.technikum-wien.at}
       - DATABASE_URL=jdbc:postgresql://db:5432/ctf
+      - APP_SCOREBOARD_CACHE_ENABLED=true
+      - SPRING_DATA_REDIS_HOST=redis
       - DOCKER_HOST=unix:///var/run/docker.sock
       - TERMINAL_GATEWAY_URL=http://terminal:3001
       - TERMINAL_WS_URL=ws://terminal:3001
