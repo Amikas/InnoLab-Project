@@ -48,6 +48,15 @@ and adjust the selected origin/port policy in `deploy/check_config.py`.
 Always use `-f deploy/compose.yml` explicitly. The root Compose configuration and
 its optional development override are NOT used for server deployments.
 
+### Scoreboard cache
+
+Compose starts one Redis instance per project, on a private network shared only
+with the backend. It has no published port or persistent data and needs no
+extra values in `deploy.env`. Only `/api/solves/top-solvers?limit=100` is cached.
+PostgreSQL remains the source of truth. New solves can take up to 30 seconds to
+appear in the scoreboard; if Redis is unavailable, requests fall back to
+PostgreSQL. Redis is not required for backend startup or health.
+
 Each stack owns a database, challenge directory, logs, JWT secret, database
 password, and backend/gateway SSH password. Test starts with fresh data; do not
 copy live users or solve history to it. Import selected challenge content using

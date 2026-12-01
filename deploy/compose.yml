@@ -29,11 +29,27 @@ services:
       timeout: 5s
       retries: 12
 
+  redis:
+    <<: *runtime
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "24mb", "--maxmemory-policy", "allkeys-lru"]
+    tmpfs: [/data]
+    networks: [cache]
+    mem_limit: 64m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 2s
+      retries: 12
+
   app:
     <<: *runtime
     image: ${COMPOSE_PROJECT_NAME}-backend:${RELEASE_SHA:?Set the release commit SHA}
     environment:
       DATABASE_URL: jdbc:postgresql://db:5432/ctf
+      APP_SCOREBOARD_CACHE_ENABLED: "true"
+      SPRING_DATA_REDIS_HOST: redis
       SPRING_DATASOURCE_USERNAME: ctfuser
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set a distinct database password}
       JWT_SECRET: ${JWT_SECRET:?Set a distinct JWT signing secret}
@@ -65,7 +81,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "127.0.0.1:${HOST_BACKEND_PORT:?Set the loopback backend port}:8080"
-    networks: [application]
+    networks: [application, cache]
     mem_limit: ${BACKEND_MEMORY_LIMIT:-1536m}
     cpus: 1.5
     depends_on:
@@ -123,6 +139,8 @@ services:
 
 networks:
   application:
+  cache:
+    internal: true
   challenges:
     name: ${CTF_DOCKER_NETWORK_NAME:?Set the challenge network}
     external: true

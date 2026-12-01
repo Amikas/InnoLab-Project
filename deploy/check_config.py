@@ -16,7 +16,7 @@ def validate(target, config):
     project = "ctf-" + target
     require(config["name"] == project, "Wrong Compose project")
     services = config["services"]
-    require(set(services) == {"app", "frontend", "terminal", "db"}, "Unexpected services")
+    require(set(services) == {"app", "frontend", "terminal", "db", "redis"}, "Unexpected services")
     app = services["app"]["environment"]
     frontend = services["frontend"]["environment"]
     terminal = services["terminal"]["environment"]
@@ -36,6 +36,8 @@ def validate(target, config):
     require(frontend["API_URL"] == frontend["API_PROXY_TARGET"] == "http://app:8080",
             "Frontend must use its own backend service")
     require(app["DATABASE_URL"] == "jdbc:postgresql://db:5432/ctf", "Wrong database target")
+    require(app["APP_SCOREBOARD_CACHE_ENABLED"] == "true"
+            and app["SPRING_DATA_REDIS_HOST"] == "redis", "Scoreboard cache must use its own Redis")
     require(app["SERVER_ADDRESS"] == "0.0.0.0"
             and app["SERVER_FORWARD_HEADERS_STRATEGY"] == "native",
             "Backend listener/forwarded-header configuration is missing")
@@ -70,11 +72,20 @@ def validate(target, config):
                 "Missing resource limits: " + name)
         require(service["logging"]["options"] == {"max-size": "10m", "max-file": "3"},
                 "Missing bounded Docker logs: " + name)
-        expected_networks = {"application", "challenges"} if name == "terminal" else {"application"}
+        expected_networks = {
+            "terminal": {"application", "challenges"},
+            "app": {"application", "cache"},
+            "redis": {"cache"},
+        }.get(name, {"application"})
         require(set(service["networks"]) == expected_networks, "Wrong networks: " + name)
         if name == "db":
             require(not service.get("ports"), "Never publish the database")
             require(service["image"] == "postgres:16", "Review PostgreSQL version before changing it")
+        elif name == "redis":
+            require(not service.get("ports") and not service.get("volumes"),
+                    "Redis must not publish ports or persist data")
+            require("redis" not in services["app"].get("depends_on", {}),
+                    "Backend startup must not depend on Redis")
         else:
             component = "backend" if name == "app" else name
             match = re.fullmatch(re.escape(project + "-" + component) + r":([0-9a-f]{40})",
@@ -106,6 +117,8 @@ def validate(target, config):
             "Challenge network must be external and environment-specific")
     require(config["networks"]["application"]["name"] == project + "_application",
             "Application network must be project-scoped")
+    require(config["networks"]["cache"]["name"] == project + "_cache"
+            and config["networks"]["cache"]["internal"], "Redis network must be private and project-scoped")
     for name in ("pgdata", "backend_logs"):
         require(config["volumes"][name]["name"] == project + "_" + name,
                 "Volume must be project-scoped: " + name)

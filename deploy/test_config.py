@@ -49,6 +49,8 @@ class DeploymentConfigTest(unittest.TestCase):
             self.assertNotEqual(live["volumes"][name]["name"], test["volumes"][name]["name"])
         self.assertNotEqual(live["networks"]["challenges"]["name"],
                             test["networks"]["challenges"]["name"])
+        self.assertNotEqual(live["networks"]["cache"]["name"],
+                            test["networks"]["cache"]["name"])
 
     def test_public_urls_are_supplied_at_build_time(self):
         for target in ("live", "test"):
@@ -63,6 +65,12 @@ class DeploymentConfigTest(unittest.TestCase):
         config = copy.deepcopy(self.configs["test"])
         config["services"]["app"]["ports"][0]["host_ip"] = "0.0.0.0"
         with self.assertRaisesRegex(ValueError, "public application port"):
+            validate("test", config)
+
+    def test_rejects_published_redis(self):
+        config = copy.deepcopy(self.configs["test"])
+        config["services"]["redis"]["ports"] = [{"target": 6379, "published": "6379"}]
+        with self.assertRaisesRegex(ValueError, "Redis must not publish ports"):
             validate("test", config)
 
     def test_rejects_shared_cookie_network_and_storage(self):
