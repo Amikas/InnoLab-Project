@@ -9,6 +9,23 @@ The existing always-on stack keeps working until the separately approved
 cutover. The new workflow refuses to deploy test until that cutover is
 provisioned. The live Compose migration is still deferred.
 
+## Reach the test site
+
+The test site is reachable only through the FH VPN. Connect the FH VPN and
+make sure you have an SSH login on
+`inno1-bif3-p1-w25.cs.technikum-wien.at`, then run the wizard from the
+repository root:
+
+```bash
+python3 deploy/staging-wizard.py
+```
+
+Pick Firefox or Chrome when asked. The wizard starts a private SSH SOCKS
+tunnel and opens `http://inno1-bif3-p1-w25.cs.technikum-wien.at:57777` in a
+dedicated proxy profile, so your normal browser profile is untouched. Firefox
+and Chrome (including Chromium) are supported. Keep the wizard window open
+while testing; press Ctrl-C to stop the tunnel.
+
 ## Prepare the curated baseline
 
 Use an empty, isolated staging-only database and challenge directory to prepare
