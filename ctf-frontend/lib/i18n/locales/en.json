@@ -42,6 +42,32 @@
     "communityTitle": "Community Driven",
     "communityDesc": "Learn from others and share your knowledge"
   },
+  "onboarding": {
+    "title": "Start here",
+    "subtitle": "Three quick steps to get going",
+    "progress": "{done} of {total} done",
+    "steps": {
+      "profile": {
+        "title": "Complete your profile",
+        "description": "See your display name and account details",
+        "action": "Open profile"
+      },
+      "firstFlag": {
+        "title": "Solve your first challenge",
+        "description": "Pick an easy challenge and capture the flag",
+        "action": "Browse challenges"
+      },
+      "firstLesson": {
+        "title": "Read your first lesson",
+        "description": "Courses explain the concepts behind the challenges",
+        "action": "Browse courses"
+      }
+    },
+    "complete": {
+      "badge": "All set!",
+      "message": "You are ready to go — head to the challenges."
+    }
+  },
   "cta": {
     "title": "Ready to Start Your Journey?",
     "subtitle": "Join thousands of security enthusiasts learning and competing",

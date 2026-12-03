@@ -1,4 +1,5 @@
 import { CtaSection } from "@/components/cta-section"
+import { StartHereCard } from "@/components/onboarding/start-here-card"
 import type React from "react"
 import type { Metadata } from "next"
 import Link from "@/components/localized-link"
@@ -53,6 +54,8 @@ export default async function HomePage({
           </div>
         </div>
       </section>
+
+      <StartHereCard labels={dict.onboarding} />
 
       {/* Features Section */}
       <section className="py-20 px-4 sm:px-6 lg:px-8">

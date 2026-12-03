@@ -23,17 +23,20 @@ public class FlagService {
     private final SolveService solveService;
     private final HintService hintService;
     private final UserService userService;
+    private final OnboardingProgressService onboardingProgressService;
 
     private static final Logger logger = LoggerFactory.getLogger(FlagService.class);
 
     public FlagService(ChallengeInstanceRepository instanceRepo, EnvironmentService envService, 
-            ChallengeRepository challengeRepo, SolveService solveService, HintService hintService, UserService userService) {
+            ChallengeRepository challengeRepo, SolveService solveService, HintService hintService, UserService userService,
+            OnboardingProgressService onboardingProgressService) {
         this.instanceRepo = instanceRepo;
         this.envService = envService;
         this.challengeRepo = challengeRepo;
         this.solveService = solveService;
         this.hintService = hintService;
         this.userService = userService;
+        this.onboardingProgressService = onboardingProgressService;
     }
 
     public boolean validateFlag(String username, String challengeId, String submittedFlag) {
@@ -56,6 +59,10 @@ public class FlagService {
                 isValid = validateStaticFlag(challenge, submittedFlag);
             }
 
+            if (isValid) {
+                markFirstFlagStep(username);
+            }
+
             return isValid;
         } catch (Exception e) {
             // SECURITY: never include the submitted flag value itself in any
@@ -65,6 +72,16 @@ public class FlagService {
             logger.error("Flag validation failed: challengeId={} submittedLength={} cause={}",
                     challengeId, submittedLen, LogSafe.sanitizeThrowable(e));
             return false;
+        }
+    }
+
+    private void markFirstFlagStep(String username) {
+        try {
+            onboardingProgressService.markStep(username, "firstFlag");
+        } catch (Exception e) {
+            // Onboarding progress must never break flag submission.
+            logger.debug("Failed to mark firstFlag onboarding step for user {}: {}",
+                    username, e.getMessage());
         }
     }
 

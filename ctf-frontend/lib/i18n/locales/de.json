@@ -42,6 +42,32 @@
     "communityTitle": "Community-getrieben",
     "communityDesc": "Lernen Sie von anderen und teilen Sie Ihr Wissen"
   },
+  "onboarding": {
+    "title": "Hier starten",
+    "subtitle": "Drei schnelle Schritte zum Einstieg",
+    "progress": "{done} von {total} erledigt",
+    "steps": {
+      "profile": {
+        "title": "Profil vervollständigen",
+        "description": "Anzeigename und Kontodaten ansehen",
+        "action": "Profil öffnen"
+      },
+      "firstFlag": {
+        "title": "Erste Challenge lösen",
+        "description": "Wähle eine einfache Challenge und erobere die Flagge",
+        "action": "Challenges ansehen"
+      },
+      "firstLesson": {
+        "title": "Erste Lektion lesen",
+        "description": "Kurse erklären die Konzepte hinter den Challenges",
+        "action": "Kurse ansehen"
+      }
+    },
+    "complete": {
+      "badge": "Bereit!",
+      "message": "Du bist startklar — ab zu den Challenges."
+    }
+  },
   "cta": {
     "title": "Bereit, Ihre Reise zu beginnen?",
     "subtitle": "Schließen Sie sich Tausenden Sicherheitsinteressierten an, die lernen und sich messen",
