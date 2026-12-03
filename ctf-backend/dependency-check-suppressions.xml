@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+  <suppress>
+    <notes>
+      CVE-2022-31691 describes Spring Tools 4 for Eclipse and VSCode extensions,
+      not the spring-boot-devtools runtime jar. Devtools is optional and is not
+      included in the production jar (verified with spring-boot-maven-plugin).
+    </notes>
+    <gav regex="true">^org\.springframework\.boot:spring-boot-devtools:.*$</gav>
+    <cve>CVE-2022-31691</cve>
+  </suppress>
+</suppressions>
