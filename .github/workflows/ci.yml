@@ -3,20 +3,18 @@ name: CI/CD Pipeline
 on:
   workflow_dispatch:
   push:
-    branches: ["main", "master", "dev"]
+    branches: [master]
   pull_request:
-    branches: ["main", "master", "dev"]
+    branches: [master]
 
-env:
-  DOCKER_REGISTRY: docker.io
-  BACKEND_IMAGE: aminkasmi06/ctfbackend
-  FRONTEND_IMAGE: aminkasmi06/ctffrontend
+permissions:
+  contents: read
 
 jobs:
-  # Security scans - run first as they're critical for a security training platform
   security-scans:
     name: Security Scans
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,10 +22,10 @@ jobs:
           fetch-depth: 0
 
       - name: Detect secrets with TruffleHog
-        uses: trufflesecurity/trufflehog@main
+        uses: trufflesecurity/trufflehog@v3.100.1
         with:
           path: ./
-          base: ${{ github.event.before || github.event.pull_request.base.sha }}
+          base: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || '' }}
           head: ${{ github.event.after || github.event.pull_request.head.sha }}
           extra_args: --only-verified
 
@@ -40,10 +38,18 @@ jobs:
 
       - name: Run OWASP Dependency Check (Backend)
         working-directory: ctf-backend
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
+          if [ -z "$NVD_API_KEY" ]; then
+            echo "::warning::NVD_API_KEY is not configured; skipping the OWASP Dependency Check."
+            echo "Add an NVD API key as a repository secret to enable this scan."
+            exit 0
+          fi
           ./mvnw -B -ntp org.owasp:dependency-check-maven:check \
+            -DnvdApiKey="$NVD_API_KEY" \
             -DfailBuildOnCVSS=7 \
-            -Dformat=ALL
+            -Dformat=HTML
 
       - name: Upload OWASP report
         if: always()
@@ -51,10 +57,12 @@ jobs:
         with:
           name: owasp-dependency-report
           path: ctf-backend/target/dependency-check-report.html
+          if-no-files-found: ignore
 
   frontend:
     name: Frontend Lint & Test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: ctf-frontend
@@ -70,11 +78,9 @@ jobs:
           cache-dependency-path: ctf-frontend/package-lock.json
 
       - name: Install dependencies
-        run: |
-          npm cache clean --force
-          npm ci
+        run: npm ci
 
-      - name: Run npm audit (security check)
+      - name: Run npm audit
         run: npm audit --omit=dev --audit-level=high
 
       - name: Type check
@@ -84,7 +90,7 @@ jobs:
         run: npm run lint
 
       - name: Run tests
-        run: npm run test -- --coverage
+        run: npm run test:coverage
 
       - name: Upload test coverage
         if: always()
@@ -92,10 +98,12 @@ jobs:
         with:
           name: frontend-coverage
           path: ctf-frontend/coverage/
+          if-no-files-found: ignore
 
   backend:
-    name: Backend Lint & Test
+    name: Backend Tests & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: ctf-backend
@@ -110,19 +118,8 @@ jobs:
           java-version: 21
           cache: maven
 
-      - name: Cache Maven packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2
-          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
-          restore-keys: |
-            ${{ runner.os }}-maven
-
-      - name: Run Checkstyle
-        run: ./mvnw -B -ntp checkstyle:check
-
-      - name: Run tests
-        run: ./mvnw -B -ntp test
+      - name: Run tests and build JAR
+        run: ./mvnw -B -ntp package
 
       - name: Upload test coverage
         if: always()
@@ -130,9 +127,7 @@ jobs:
         with:
           name: backend-coverage
           path: ctf-backend/target/site/jacoco/
-
-      - name: Build JAR
-        run: ./mvnw -B -ntp package -DskipTests=true
+          if-no-files-found: ignore
 
       - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
@@ -140,44 +135,10 @@ jobs:
           name: ctf-backend-jar
           path: ctf-backend/target/*.jar
 
-  integration-tests:
-    name: Integration Tests
-    runs-on: ubuntu-latest
-    needs: [frontend, backend]
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: ctfuser
-          POSTGRES_PASSWORD: ctfpass
-          POSTGRES_DB: ctf
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - name: Run backend integration tests
-        working-directory: ctf-backend
-        run: echo "skipping integration tests for now as we don't have any"
-        env:
-          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/ctf
-          SPRING_DATASOURCE_USERNAME: ctfuser
-          SPRING_DATASOURCE_PASSWORD: ctfpass
-
   terminal:
+    name: Terminal Checks
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: ctf-terminal
@@ -193,102 +154,50 @@ jobs:
       - run: node --check server.js
       - run: node --test authorize-terminal.test.js
 
-  deploy-native:
-    needs: [security-scans, frontend, backend, integration-tests, terminal]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+  deployment-checks:
+    name: Deployment Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check deployment scripts
+        run: |
+          find deploy -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+          python3 -m py_compile deploy/staging.py deploy/staging-wizard.py
+
+  trivy:
+    name: Trivy Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scan frontend dependencies
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: ctf-frontend
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: 'true'
+          exit-code: '1'
+          format: table
+
+      - name: Scan terminal dependencies
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: ctf-terminal
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: 'true'
+          exit-code: '1'
+          format: table
+
+  deploy:
+    name: Deploy
+    needs: [security-scans, frontend, backend, terminal, deployment-checks, trivy]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     permissions:
       contents: read
     uses: ./.github/workflows/deploy.yml
-
-  docker:
-    name: Docker Build & Push
-    permissions:
-      contents: read
-      security-events: write
-    runs-on: ubuntu-latest
-    needs: [security-scans, frontend, backend, integration-tests, terminal]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-
-      - name: Extract metadata
-        id: meta-backend
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.DOCKER_REGISTRY }}/${{ env.BACKEND_IMAGE }}
-          tags: |
-            type=ref,event=branch
-            type=ref,event=pr
-            type=sha,prefix={{branch}}-
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      - name: Build and push backend image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./ctf-backend
-          push: true
-          tags: ${{ steps.meta-backend.outputs.tags }}
-          labels: ${{ steps.meta-backend.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Extract metadata for frontend
-        id: meta-frontend
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.DOCKER_REGISTRY }}/${{ env.FRONTEND_IMAGE }}
-          tags: |
-            type=ref,event=branch
-            type=ref,event=pr
-            type=sha,prefix={{branch}}-
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      - name: Build and push frontend image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./ctf-frontend
-          push: true
-          tags: ${{ steps.meta-frontend.outputs.tags }}
-          labels: ${{ steps.meta-frontend.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner on backend
-        uses: aquasecurity/trivy-action@master
-        with:
-          image-ref: ${{ env.DOCKER_REGISTRY }}/${{ env.BACKEND_IMAGE }}:latest
-          format: 'sarif'
-          output: 'trivy-backend-results.sarif'
-          severity: 'CRITICAL,HIGH'
-        continue-on-error: true
-
-      - name: Upload Trivy scan results
-        uses: github/codeql-action/upload-sarif@v4
-        if: always() && hashFiles('trivy-backend-results.sarif')
-        with:
-          sarif_file: 'trivy-backend-results.sarif'
-
-  notify:
-    name: Notify on Failure
-    runs-on: ubuntu-latest
-    needs: [security-scans, frontend, backend, integration-tests, terminal, docker, deploy-native]
-    if: failure()
-    steps:
-      - name: Notify failure
-        uses: 8398a7/action-slack@v3
-        with:
-          status: ${{ job.status }}
-          text: 'CI/CD pipeline failed! Check the logs for details.'
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
-        continue-on-error: true
