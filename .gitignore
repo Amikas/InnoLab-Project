@@ -10,6 +10,8 @@ Doc.md
 Refactor.md
 ctf-frontend/tsconfig.tsbuildinfo
 DEPLOYMENT_GUIDE.md
+/docs/07-operations-runbook.md
+/docs/08-deployment.md
 challenges/
 .opencode/
 .agents/
