@@ -144,7 +144,7 @@ export default function KaliTerminal({ instanceId, sshPort, containerName, onClo
                 term.focus();
             }, 100);
             const terminalUrl = process.env.NEXT_PUBLIC_TERMINAL_URL || "ws://localhost:3001";
-            const wsUrl = `${terminalUrl}/?instanceId=${instanceId}&containerName=${containerName || `ctf-${instanceId.substring(0, 8)}`}&sshPort=${sshPort}`;
+            const wsUrl = `${terminalUrl}/?instanceId=${encodeURIComponent(instanceId)}`;
             const ws = new WebSocket(wsUrl);
             ws.binaryType = 'arraybuffer';
             wsRef.current = ws;

@@ -1,7 +1,6 @@
 package at.fhtw.ctfbackend.filter;
 
 import at.fhtw.ctfbackend.config.RateLimitConfig;
-import at.fhtw.ctfbackend.security.JwtUtil;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;
 import jakarta.servlet.FilterChain;
@@ -11,6 +10,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Marker;
 import org.slf4j.MarkerFactory;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -23,7 +24,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private final RateLimitConfig rateLimitConfig;
-    private final JwtUtil jwtUtil;
 
     private static final List<String> EXCLUDED_PATHS = List.of(
             "/api/health"
@@ -34,9 +34,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final int MAX_AUDIT_KEYS = 10_000;
     private final ConcurrentHashMap<String, Long> auditUntil = new ConcurrentHashMap<>();
 
-    public RateLimitFilter(RateLimitConfig rateLimitConfig, JwtUtil jwtUtil) {
+    public RateLimitFilter(RateLimitConfig rateLimitConfig) {
         this.rateLimitConfig = rateLimitConfig;
-        this.jwtUtil = jwtUtil;
     }
 
     @Override
@@ -54,7 +53,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        String rateLimitKey = extractRateLimitKey(request, path);
+        String rateLimitKey = extractRateLimitKey(request);
         Bucket bucket = rateLimitConfig.resolveBucket(rateLimitKey, path);
 
         ConsumptionProbe probe = bucket.tryConsumeAndReturnRemaining(1);
@@ -73,15 +72,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
     }
 
-    private String extractRateLimitKey(HttpServletRequest request, String path) {
-        String authHeader = request.getHeader("Authorization");
-
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
-            if (jwtUtil.validateToken(token)) {
-                String username = jwtUtil.extractUsername(token);
-                return "user:" + username;
-            }
+    private String extractRateLimitKey(HttpServletRequest request) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.isAuthenticated()
+                && !(authentication instanceof AnonymousAuthenticationToken)) {
+            return "user:" + authentication.getName();
         }
 
         return "ip:" + request.getRemoteAddr();

@@ -94,7 +94,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/solves/challenge/*/stats").permitAll()
                         .requestMatchers("/api/solves/challenge/*/count").permitAll()
                         .requestMatchers("/api/solves/recent").permitAll()
-                        .requestMatchers("/api/solves/top-solvers").permitAll()
+                        .requestMatchers("/api/solves/top-solvers", "/api/solves/leaderboard").permitAll()
                         .requestMatchers("/api/solves/most-solved").permitAll()
                         .requestMatchers("/api/solves/total-count").permitAll()
                         .requestMatchers("/api/challenges/admin/**").hasRole("ADMIN")

@@ -146,9 +146,10 @@
   "scoreboard": {
     "metaTitle": "Bestenliste | CTF-Plattform",
     "title": "Bestenliste",
-    "description": "Die besten 100 Nutzer, sortiert nach gelösten Challenges.",
+    "description": "Die besten 100 Nutzer, sortiert nach erzielten Punkten.",
     "rank": "Rang",
     "username": "Benutzername",
+    "points": "Punkte",
     "solved": "Gelöste Challenges",
     "loading": "Bestenliste wird geladen…",
     "empty": "Es wurden noch keine Challenges gelöst.",

@@ -1,5 +1,6 @@
 package at.fhtw.ctfbackend.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -17,9 +18,14 @@ public class ChallengeDto {
     private String downloadUrl;
     private Boolean solved = false;
     private Boolean requiresInstance = false;
+    private int hintCount;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String[] hints;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String[] hintsDe;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String challengeFolderPath;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String dockerFilesJson;
 
     public ChallengeDto(String id, String title, String description,

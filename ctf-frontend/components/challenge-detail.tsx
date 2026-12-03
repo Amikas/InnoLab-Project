@@ -23,7 +23,7 @@ import {
 import { apiClient } from "@/lib/api/client";
 import { getChallengeLessons, type ChallengeLesson } from "@/lib/api/challenges";
 import { useTranslation } from "react-i18next";
-import { pickLocalized, normalizeLocale, getLocalizedArray } from "@/lib/i18n/content";
+import { pickLocalized, normalizeLocale } from "@/lib/i18n/content";
 import KaliTerminal from "@/components/KaliTerminalClient";
 import type { Challenge, EnvironmentInstance } from "@/lib/types";
 import { hasDownloadableFiles, requiresInstance } from "@/lib/types";
@@ -61,7 +61,7 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
     const contentLocale = normalizeLocale(i18n.language);
     const displayTitle = pickLocalized(challenge.title, (challenge as unknown as { titleDe?: string }).titleDe, contentLocale);
     const displayDescription = pickLocalized(challenge.description, (challenge as unknown as { descriptionDe?: string }).descriptionDe, contentLocale);
-    const displayHints = getLocalizedArray(challenge.hints, (challenge as unknown as { hintsDe?: string[] }).hintsDe, contentLocale);
+    const hintCount = challenge.hintCount ?? 0;
     const [flag, setFlag] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [downloading, setDownloading] = useState(false);
@@ -104,31 +104,26 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
 
     // Load hint status on page load
     useEffect(() => {
-        if (!challenge.hints || challenge.hints.length === 0) return;
+        if (hintCount === 0) return;
+        let cancelled = false;
 
         const loadHintStatus = async () => {
             try {
-                const res = await apiClient.get<{ revealedIndexes: number[]; nextUnlocksAt: string }>(
-                    `/api/hints/status/${challenge.id}`
+                const res = await apiClient.get<{ visibleHints: Record<number, string>; nextUnlocksAt: string }>(
+                    `/api/hints/status/${challenge.id}?locale=${contentLocale}`
                 );
 
-                // For each already-revealed hint, store the text from the challenge data
-                const revealed: { [index: number]: string } = {};
-                for (const index of res.revealedIndexes) {
-                    revealed[index] = displayHints[index];
-                }
-                setRevealedHints(revealed);
-
-                if (res.nextUnlocksAt) {
-                    setHintNextUnlocksAt(new Date(res.nextUnlocksAt));
-                }
+                if (cancelled) return;
+                setRevealedHints(res.visibleHints ?? {});
+                setHintNextUnlocksAt(res.nextUnlocksAt ? new Date(res.nextUnlocksAt) : null);
             } catch (error) {
                 console.error("Error loading hint status:", error);
             }
         };
 
         loadHintStatus();
-    }, [challenge.id, challenge.hints]);
+        return () => { cancelled = true; };
+    }, [challenge.id, contentLocale, hintCount, solved]);
 
     // Countdown timer for hint time-lock
     useEffect(() => {
@@ -366,11 +361,11 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
     const handleRevealHint = async (index: number) => {
         try {
             const res = await apiClient.post<{ status: string; hintText?: string; unlocksAt?: string }>(
-                "/api/hints/reveal",
+                `/api/hints/reveal?locale=${contentLocale}`,
                 { challengeId: challenge.id, hintIndex: index }
             );
 
-            if (res.status === "success" && res.hintText) {
+            if (res.status === "success" && typeof res.hintText === "string") {
                 setRevealedHints(prev => ({ ...prev, [index]: res.hintText! }));
                 setHintNextUnlocksAt(new Date(Date.now() + 60000));
             } else if (res.status === "locked" && res.unlocksAt) {
@@ -715,15 +710,15 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
 
 
                 {/* Hints Section */}
-                {displayHints && displayHints.length > 0 && (
+                {hintCount > 0 && (
                     <div className="mb-8">
                         <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
                             <Info className="w-5 h-5" />
-                            {t('challenges.hints', { count: displayHints.length })}
+                            {t('challenges.hints', { count: hintCount })}
                         </h2>
 
                         <div className="space-y-4">
-                            {displayHints.map((hint, index) => {
+                            {Array.from({ length: hintCount }, (_, index) => {
                                 const penalties = [10, 20, 25];
                                 const penalty = penalties[index] ?? 0;
                                 const isRevealed = index in revealedHints;
@@ -731,7 +726,7 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
                                 const isLocked = !isRevealed && prevRevealed && !!hintCountdown;
                                 const isAvailable = !isRevealed && prevRevealed && !hintCountdown;
                                 const isBlocked = !isRevealed && !prevRevealed;
-                                const hintText = isRevealed ? revealedHints[index] : (solved ? hint : null);
+                                const hintText = revealedHints[index];
 
                                 return (
                                     <div key={index} className="rounded-lg border border-primary/20 overflow-hidden">

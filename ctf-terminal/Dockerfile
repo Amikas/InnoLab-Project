@@ -1,7 +1,4 @@
-FROM node:18-alpine
-
-# Install Docker CLI (needed for Docker socket access)
-RUN apk add --no-cache docker-cli
+FROM node:22-alpine
 
 WORKDIR /app
 
@@ -9,10 +6,8 @@ COPY package*.json ./
 RUN --mount=type=cache,target=/app/.npm \
     npm ci --omit=dev --prefer-offline --cache /app/.npm
 
-COPY server.js ./
-
-# Ensure the app runs as root or docker group
-USER root
+COPY server.js authorize-terminal.js ./
+USER node
 
 EXPOSE 3001
 

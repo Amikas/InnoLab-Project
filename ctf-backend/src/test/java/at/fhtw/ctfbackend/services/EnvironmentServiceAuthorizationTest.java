@@ -16,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -89,6 +90,24 @@ class EnvironmentServiceAuthorizationTest {
 
         assertTrue(result.accessible());
         verify(dockerService).stopContainer("ctf-abc12345");
+    }
+
+    @Test
+    void expiryLeavesInstanceRetryableUntilDockerConfirmsRemoval() {
+        ChallengeInstanceEntity inst = ownedInstance();
+        when(instanceRepo.findByInstanceId("inst-1")).thenReturn(Optional.of(inst));
+        doThrow(new IllegalStateException("Docker unavailable")).doNothing()
+                .when(dockerService).stopContainer("ctf-abc12345");
+
+        environmentService.cleanupAndReleasePort("inst-1");
+
+        assertEquals("RUNNING", inst.getStatus());
+        verify(instanceRepo, never()).save(inst);
+
+        environmentService.cleanupAndReleasePort("inst-1");
+
+        assertEquals("EXPIRED", inst.getStatus());
+        verify(instanceRepo).save(inst);
     }
 
     @Test

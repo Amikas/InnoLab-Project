@@ -55,7 +55,7 @@ public class ChallengeService {
      */
     public List<ChallengeDto> listAll() {
         return repo.findAll().stream()
-                .map(this::toDto)
+                .map(this::toPublicDto)
                 .collect(Collectors.toList());
     }
 
@@ -367,8 +367,17 @@ public class ChallengeService {
     @Transactional(readOnly = true)
     public ChallengeDto getChallengeById(String id) {
         return repo.findById(id)
-                .map(this::toDto)
+                .map(this::toPublicDto)
                 .orElseThrow(() -> new ChallengeNotFoundException(id));
+    }
+
+    private ChallengeDto toPublicDto(ChallengeEntity entity) {
+        ChallengeDto dto = toDto(entity);
+        dto.setHints(null);
+        dto.setHintsDe(null);
+        dto.setChallengeFolderPath(null);
+        dto.setDockerFilesJson(null);
+        return dto;
     }
 
     private ChallengeDto toDto(ChallengeEntity e) {
@@ -397,27 +406,24 @@ public class ChallengeService {
         challenge.setTitleDe(e.getTitleDe());
         challenge.setDescriptionDe(e.getDescriptionDe());
 
-        if (e.getHintsJson() != null && !e.getHintsJson().isEmpty()) {
-            try {
-                String[] hints = objectMapper.readValue(e.getHintsJson(), String[].class);
-                challenge.setHints(hints);
-            } catch (IOException ex) {
-                challenge.setHints(new String[0]);
-            }
-        } else {
-            challenge.setHints(new String[0]);
-        }
-        if (e.getHintsJsonDe() != null && !e.getHintsJsonDe().isEmpty()) {
-            try {
-                challenge.setHintsDe(objectMapper.readValue(e.getHintsJsonDe(), String[].class));
-            } catch (IOException ex) {
-                challenge.setHintsDe(new String[0]);
-            }
-        } else {
-            challenge.setHintsDe(new String[0]);
-        }
-
+        challenge.setHints(parseHintArray(e.getHintsJson()));
+        challenge.setHintsDe(parseHintArray(e.getHintsJsonDe()));
+        challenge.setHintCount(Math.max(challenge.getHints().length, challenge.getHintsDe().length));
         return challenge;
+    }
+
+    private String[] parseHintArray(String json) {
+        if (json != null && !json.isBlank()) {
+            try {
+                String[] hints = objectMapper.readValue(json, String[].class);
+                if (hints != null) {
+                    return hints;
+                }
+            } catch (IOException ignored) {
+                // Older content can have invalid hint metadata.
+            }
+        }
+        return new String[0];
     }
 
     /**

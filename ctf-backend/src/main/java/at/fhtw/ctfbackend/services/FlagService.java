@@ -106,17 +106,8 @@ public class FlagService {
     }
 
     private boolean validateStaticFlag(ChallengeEntity challenge, String submittedFlag) {
-        // For static challenges, compare directly with stored flag
-        if (challenge.getFlag() == null || submittedFlag == null) {
-            return false;
-        }
-
-        // Direct string comparison for static challenges
-        boolean isValid = challenge.getFlag().equals(submittedFlag);
-
-
-
-        return isValid;
+        String storedFlag = challenge.getFlag();
+        return storedFlag != null && !storedFlag.isBlank() && storedFlag.equals(submittedFlag);
     }
     private final Map<String, Set<String>> solvedByUser = new ConcurrentHashMap<>();
 

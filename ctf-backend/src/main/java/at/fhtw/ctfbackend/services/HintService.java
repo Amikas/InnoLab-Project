@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,13 +37,13 @@ public class HintService {
      * Reveals a hint for a user.
      * Returns the hint text if successful
      */
-    public String revealHint(String username, String challengeId, int hintIndex) {
+    public String revealHint(String username, String challengeId, int hintIndex, boolean german) {
         UserEntity user = userService.getRequiredUser(username);
         ChallengeEntity challenge = challengeRepository.findById(challengeId)
                 .orElseThrow(() -> new RuntimeException("Challenge not found: " + challengeId));
 
         // Parse hints from the challenge
-        List<String> hints = parseHints(challenge.getHintsJson());
+        List<String> hints = localizedHints(challenge, german);
 
         if (hintIndex < 0 || hintIndex >= hints.size()) {
             throw new RuntimeException("Invalid hint index");
@@ -78,6 +79,28 @@ public class HintService {
         return hints.get(hintIndex);
     }
 
+    public List<String> getHints(String challengeId, boolean german) {
+        return challengeRepository.findById(challengeId)
+                .map(challenge -> localizedHints(challenge, german))
+                .orElseGet(List::of);
+    }
+
+    private List<String> localizedHints(ChallengeEntity challenge, boolean german) {
+        List<String> english = parseHints(challenge.getHintsJson());
+        List<String> germanHints = parseHints(challenge.getHintsJsonDe());
+        List<String> preferred = german ? germanHints : english;
+        List<String> fallback = german ? english : germanHints;
+        List<String> hints = new ArrayList<>();
+        for (int index = 0; index < Math.max(preferred.size(), fallback.size()); index++) {
+            String text = index < preferred.size() ? preferred.get(index) : null;
+            if (text == null || text.isBlank()) {
+                text = index < fallback.size() ? fallback.get(index) : "";
+            }
+            hints.add(text == null ? "" : text);
+        }
+        return hints;
+    }
+
     /**
      * Returns how many percent of points should be deducted for a user on a challenge.
      * Called at flag-submit time.
@@ -109,7 +132,8 @@ public class HintService {
         }
         try {
             ObjectMapper mapper = new ObjectMapper();
-            return mapper.readValue(hintsJson, new TypeReference<List<String>>() {});
+            List<String> hints = mapper.readValue(hintsJson, new TypeReference<List<String>>() {});
+            return hints == null ? List.of() : hints;
         } catch (Exception e) {
             return List.of();
         }

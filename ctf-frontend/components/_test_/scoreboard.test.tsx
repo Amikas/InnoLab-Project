@@ -13,10 +13,10 @@ beforeEach(() => {
 })
 
 describe('Scoreboard', () => {
-  it('loads real user entries and renders ranks and solve counts', async () => {
+  it('renders points order even when the lower-ranked user has more solves', async () => {
     vi.mocked(getTopSolvers).mockResolvedValue({
       success: true,
-      data: [{ username: 'alice', solveCount: 3 }, { username: 'bob', solveCount: 1 }],
+      data: [{ username: 'alice', solveCount: 1, totalPoints: 100 }, { username: 'bob', solveCount: 3, totalPoints: 75 }],
     })
 
     render(<Scoreboard labels={labels} />)
@@ -25,9 +25,9 @@ describe('Scoreboard', () => {
     const table = await screen.findByRole('table', { name: labels.title })
     const rows = within(table).getAllByRole('row')
     expect(rows).toHaveLength(3)
-    expect(within(rows[1]).getAllByRole('cell').map(cell => cell.textContent)).toEqual(['1', '3'])
+    expect(within(rows[1]).getAllByRole('cell').map(cell => cell.textContent)).toEqual(['1', '100', '1'])
     expect(within(rows[1]).getByRole('rowheader')).toHaveTextContent('alice')
-    expect(within(rows[2]).getAllByRole('cell').map(cell => cell.textContent)).toEqual(['2', '1'])
+    expect(within(rows[2]).getAllByRole('cell').map(cell => cell.textContent)).toEqual(['2', '75', '3'])
     expect(within(rows[2]).getByRole('rowheader')).toHaveTextContent('bob')
     expect(getTopSolvers).toHaveBeenCalledWith(100)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()

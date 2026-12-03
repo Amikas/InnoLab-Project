@@ -1,5 +1,6 @@
 package at.fhtw.ctfbackend.services;
 
+import at.fhtw.ctfbackend.dto.LeaderboardEntry;
 import at.fhtw.ctfbackend.dto.SolveResponse;
 import at.fhtw.ctfbackend.entity.ChallengeEntity;
 import at.fhtw.ctfbackend.entity.Solve;
@@ -143,12 +144,16 @@ public class SolveService {
      * @return List of recent solves
      */
     public List<SolveResponse> getRecentSolves(int limit) {
-        Pageable pageable = PageRequest.of(0, limit);
+        Pageable pageable = PageRequest.of(0, Math.clamp(limit, 1, 100));
         return solveRepository
             .findRecentSolves(pageable)
             .stream()
             .map(this::toDto)
             .toList();
+    }
+
+    public List<LeaderboardEntry> getLeaderboard(int limit) {
+        return solveRepository.findLeaderboard(PageRequest.of(0, Math.clamp(limit, 1, 100)));
     }
 
     /**
@@ -157,7 +162,7 @@ public class SolveService {
      * @return Map of username to solve count
      */
     public Map<String, Long> getTopSolvers(int limit) {
-        Pageable pageable = PageRequest.of(0, limit);
+        Pageable pageable = PageRequest.of(0, Math.clamp(limit, 1, 100));
         List<Object[]> results = solveRepository.findTopSolvers(pageable);
         return results
             .stream()
@@ -176,7 +181,7 @@ public class SolveService {
      */
 
     public Map<String, Long> getMostSolvedChallenges(int limit) {
-        Pageable pageable = PageRequest.of(0, limit);
+        Pageable pageable = PageRequest.of(0, Math.clamp(limit, 1, 100));
         List<Object[]> results = solveRepository.findMostSolvedChallenges(
             pageable
         );

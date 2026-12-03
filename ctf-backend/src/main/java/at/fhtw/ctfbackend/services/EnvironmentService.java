@@ -91,7 +91,7 @@ public class EnvironmentService {
 
         // 5. Create instance entry
         String instanceId = UUID.randomUUID().toString();
-        String containerName = "ctf-" + instanceId.substring(0, 8); // Shorter container names
+        String containerName = "ctf-" + instanceId;
 
         ChallengeInstanceEntity inst = new ChallengeInstanceEntity();
         inst.setInstanceId(instanceId);
@@ -139,7 +139,7 @@ public class EnvironmentService {
     public record StopResult(boolean accessible, boolean dockerStopped, 
                              boolean portReleased, String errorMessage) {}
 
-    public StopResult stopEnvironment(String username, String instanceId) {
+    public synchronized StopResult stopEnvironment(String username, String instanceId) {
         var instOpt = instanceRepo.findByInstanceId(instanceId);
         if (instOpt.isEmpty()) {
             return new StopResult(false, false, false, "Instance not found: " + instanceId);
@@ -151,49 +151,11 @@ public class EnvironmentService {
             return new StopResult(false, false, false, "Instance not found: " + instanceId);
         }
 
-        boolean dockerStopped = false;
-        boolean portReleased = false;
-
-        try {
-            dockerService.stopContainer(inst.getContainerName());
-            dockerStopped = true;
-        } catch (Exception e) {
-            logger.error("ERROR stopEnvironment: Failed to stop container {}: {}", inst.getContainerName(), e.getMessage());
-
-            try {
-                dockerService.killContainer(inst.getContainerName());
-                dockerStopped = true;
-            } catch (Exception e2) {
-                logger.error("ERROR stopEnvironment: Container kill also failed for {}: {}", inst.getContainerName(), e2.getMessage());
-                if (!dockerService.containerExists(inst.getContainerName())) {
-                    dockerStopped = true;
-                    logger.info("stopEnvironment: Container already gone, continuing with cleanup");
-                }
-            }
+        if ("RUNNING".equals(inst.getStatus()) && !removeInstance(inst, "STOPPED")) {
+            return new StopResult(true, false, false, "Container cleanup incomplete. Please retry.");
         }
 
-        try {
-            releasePort(inst.getSshPort());
-            portReleased = true;
-        } catch (Exception e) {
-            logger.error("ERROR stopEnvironment: Failed to release port {}: {}", inst.getSshPort(), e.getMessage());
-        }
-
-        inst.setStatus("STOPPED");
-        instanceRepo.save(inst);
-
-        String errorMsg = null;
-        if (!dockerStopped) {
-            errorMsg = "Container cleanup incomplete for " + inst.getContainerName();
-            logger.error("ERROR: {}", errorMsg);
-        }
-        if (!portReleased) {
-            String portMsg = "Port " + inst.getSshPort() + " NOT released for instance " + instanceId;
-            logger.error("ERROR: {}", portMsg);
-            errorMsg = (errorMsg != null ? errorMsg + "; " : "") + portMsg;
-        }
-
-        return new StopResult(true, dockerStopped, portReleased, errorMsg);
+        return new StopResult(true, true, true, null);
     }
     // In EnvironmentService.java, add this method: 
 
@@ -228,7 +190,7 @@ public class EnvironmentService {
 
         // Create instance entry
         String instanceId = UUID.randomUUID().toString();
-        String containerName = "ctf-" + instanceId.substring(0, 8);
+        String containerName = "ctf-" + instanceId;
 
         ChallengeInstanceEntity inst = new ChallengeInstanceEntity();
         inst.setInstanceId(instanceId);
@@ -359,7 +321,7 @@ public class EnvironmentService {
      * Atomically stop container and release associated resources.
      * Called by EnvironmentCleanupService to ensure ports are released after expiry.
      */
-    public void cleanupAndReleasePort(String instanceId) {
+    public synchronized void cleanupAndReleasePort(String instanceId) {
         var instOpt = instanceRepo.findByInstanceId(instanceId);
         if (instOpt.isEmpty()) {
             logger.error("cleanupAndReleasePort: Instance not found: {}", instanceId);
@@ -372,37 +334,23 @@ public class EnvironmentService {
             return;
         }
 
-        boolean dockerStopped = false;
-        boolean portReleased = false;
+        removeInstance(inst, "EXPIRED");
+    }
 
+    private boolean removeInstance(ChallengeInstanceEntity inst, String finalStatus) {
         try {
             dockerService.stopContainer(inst.getContainerName());
-            dockerStopped = true;
-        } catch (Exception e) {
-            logger.error("cleanupAndReleasePort: Failed to stop container {}: {}", inst.getContainerName(), e.getMessage());
-            try {
-                dockerService.killContainer(inst.getContainerName());
-                dockerStopped = true;
-            } catch (Exception killEx) {
-                logger.error("cleanupAndReleasePort: Failed to kill container {}: {}", inst.getContainerName(), killEx.getMessage());
-            }
+        } catch (RuntimeException e) {
+            logger.warn("Could not remove container for instance {}; port remains reserved",
+                    inst.getInstanceId(), e);
+            return false;
         }
-
-        try {
-            releasePort(inst.getSshPort());
-            portReleased = true;
-        } catch (Exception e) {
-            logger.error("cleanupAndReleasePort: Failed to release port {}: {}", inst.getSshPort(), e.getMessage());
-        }
-
-        inst.setStatus("EXPIRED");
+        inst.setStatus(finalStatus);
         instanceRepo.save(inst);
-
-        if (!dockerStopped || !portReleased) {
-            logger.warn("cleanupAndReleasePort: PARTIAL CLEANUP for instance {} docker={} port={}", instanceId, dockerStopped, portReleased);
-        } else {
-            logger.info("cleanupAndReleasePort: SUCCESS for instance {}", instanceId);
+        if (inst.getSshPort() != null) {
+            releasePort(inst.getSshPort());
         }
+        return true;
     }
 
     /**

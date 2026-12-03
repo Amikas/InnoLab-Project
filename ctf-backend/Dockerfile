@@ -24,8 +24,5 @@ RUN apt-get update && apt-get install -y \
 # Copy built JAR
 COPY --from=builder /app/target/ctfbackend-*.jar app.jar
 
-# Copy files from builder stage (not build context) for layer correctness
-COPY --from=builder /app/src/main/resources/files /app/files
-
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

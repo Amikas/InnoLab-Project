@@ -8,12 +8,13 @@
 // Security: CTF_SSH_PASSWORD is required from the environment. The gateway
 // refuses to start without it (fail-fast) rather than booting insecure.
 require("dotenv").config({ path: require("path").join(__dirname, "..", ".env") });
-const express = require("express");
 const WebSocket = require("ws");
 const http = require("http");
 const { Client } = require('ssh2');
 const net = require('net');
+const { createHmac } = require('node:crypto');
 const pino = require('pino');
+const authorizeTerminal = require('./authorize-terminal');
 
 // SECURITY: fail-fast on missing SSH password rather than booting insecure.
 const CTF_SSH_PASSWORD = process.env.CTF_SSH_PASSWORD;
@@ -53,24 +54,17 @@ const logger = pino({
 // When running inside Docker, connect via container name on port 22.
 // When running natively on host, connect via 127.0.0.1:<mapped-port>.
 const USE_DOCKER_DNS = process.env.USE_DOCKER_DNS === 'true';
+const BACKEND_URL = new URL(process.env.TERMINAL_BACKEND_URL || 'http://127.0.0.1:8080');
 
-const app = express();
-const server = http.createServer(app);
-const wss = new WebSocket.Server({ server });
-
-// Basic CORS
-app.use((req, res, next) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    next();
+const server = http.createServer((req, res) => {
+    if (req.method === 'GET' && req.url === '/health') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end('{"status":"ok"}');
+        return;
+    }
+    res.writeHead(404).end();
 });
-
-// Health check
-app.get("/health", (req, res) => {
-    res.json({
-        status: "ok",
-        connections: wss.clients.size,
-    });
-});
+const wss = new WebSocket.Server({ server, maxPayload: 64 * 1024 });
 
 // Helper to check if SSH port is actually responding
 async function checkSSHPort(host, port, timeout = 10000) {
@@ -104,8 +98,9 @@ async function checkSSHPort(host, port, timeout = 10000) {
 }
 
 // Helper to wait for SSH to be ready with exponential backoff
-async function waitForSSH(host, port, maxAttempts = 12, baseDelay = 2000) {
+async function waitForSSH(host, port, signal, maxAttempts = 12, baseDelay = 2000) {
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        if (signal.aborted) return false;
         logger.info({ host, port, attempt, maxAttempts }, 'SSH readiness probe');
 
         const isReady = await checkSSHPort(host, port);
@@ -185,66 +180,68 @@ async function connectSSHWithRetry(config, maxRetries = 3) {
 
 // WebSocket connection handler
 wss.on("connection", async (ws, req) => {
-    const url = new URL(req.url, `http://${req.headers.host}`);
-    const containerName = url.searchParams.get("containerName");
-    const instanceId = url.searchParams.get("instanceId");
-    const sshPort = url.searchParams.get("sshPort");
-
-    logger.info({ instanceId, containerName, sshPort }, 'New connection');
-
-    if (!containerName) {
-        ws.send("Error: No container name specified\r\n");
-        ws.close();
+    if (wss.clients.size > 128) {
+        ws.close(1013, 'Terminal gateway busy');
         return;
     }
-
-    const sshHost = USE_DOCKER_DNS ? containerName : '127.0.0.1';
-    const sshPortNum = USE_DOCKER_DNS ? 22 : (sshPort ? parseInt(sshPort, 10) : 22);
-
-    logger.info({ instanceId, sshHost, sshPortNum }, 'Resolving SSH target');
-
-    ws.send("\r\n\x1b[1;36m Waiting for SSH service to start...\x1b[0m\r\n");
-
-    const sshReady = await waitForSSH(sshHost, sshPortNum);
-
-    if (!sshReady) {
-        ws.send("\r\n\x1b[1;31m SSH service failed to start\x1b[0m\r\n");
-        ws.send("\x1b[1;33mPlease try again in a moment or contact support\x1b[0m\r\n");
-        ws.close();
-        return;
-    }
-
-    ws.send("\r\n\x1b[1;32m SSH service is ready!\x1b[0m\r\n");
-    ws.send("\x1b[1;36m Establishing secure connection...\x1b[0m\r\n");
-
+    const abort = new AbortController();
     let conn;
     let shell = null;
+    ws.on('error', () => ws.terminate());
+    ws.on('close', () => {
+        abort.abort();
+        if (shell) shell.end();
+        if (conn) conn.end();
+    });
 
+    let target;
     try {
+        target = await authorizeTerminal(req, BACKEND_URL, USE_DOCKER_DNS, abort.signal);
+        if (abort.signal.aborted) return;
+        if (!target) {
+            ws.close(1008, 'Terminal access denied');
+            return;
+        }
+
+        ws.send("\r\n\x1b[1;36m Waiting for SSH service to start...\x1b[0m\r\n");
+        const { sshHost, sshPortNum, instanceId } = target;
+        if (!await waitForSSH(sshHost, sshPortNum, abort.signal) || target.expiresAt <= Date.now()) {
+            if (!abort.signal.aborted) ws.close(1011, 'SSH service unavailable');
+            return;
+        }
+        if (abort.signal.aborted) return;
         conn = await connectSSHWithRetry({
             host: sshHost,
             port: sshPortNum,
             username: 'ctfuser',
-            // SECURITY: read from env, never hard-coded.
-            password: CTF_SSH_PASSWORD,
+            password: createHmac('sha256', CTF_SSH_PASSWORD)
+                .update(`ctf-terminal:${target.containerName}`)
+                .digest('hex'),
             readyTimeout: 10000,
             tryKeyboard: true,
             instanceId
         });
-    } catch (err) {
-        logger.error({ instanceId, message: err.message }, 'All SSH connection attempts failed');
+    } catch {
+        logger.warn({ instanceId: target?.instanceId }, 'Terminal connection failed');
         if (ws.readyState === WebSocket.OPEN) {
-            ws.send(`\r\n\x1b[1;31m Failed to establish SSH connection\x1b[0m\r\n`);
-            ws.send(`\x1b[1;33mError: ${err.message}\x1b[0m\r\n`);
-            ws.close();
+            ws.close(1011, 'Terminal connection failed');
         }
         return;
     }
 
+    if (abort.signal.aborted) {
+        conn.end();
+        return;
+    }
+    const { instanceId, containerName } = target;
     logger.info({ instanceId, containerName }, 'SSH connected');
     logger.info({ instanceId }, 'Requesting shell');
 
     conn.shell({ term: 'xterm-256color' }, (err, stream) => {
+        if (abort.signal.aborted) {
+            conn.end();
+            return;
+        }
         if (err) {
             logger.error({ instanceId, message: err.message }, 'Failed to create shell');
             ws.send(`\r\n\x1b[1;31m Error creating shell: ${err.message}\x1b[0m\r\n`);
@@ -291,12 +288,6 @@ wss.on("connection", async (ws, req) => {
         } else {
             logger.debug({ instanceId }, 'Shell not ready, dropping input');
         }
-    });
-
-    ws.on('close', () => {
-        logger.info({ instanceId, containerName }, 'WebSocket closed');
-        if (shell) shell.end();
-        if (conn) conn.end();
     });
 });
 

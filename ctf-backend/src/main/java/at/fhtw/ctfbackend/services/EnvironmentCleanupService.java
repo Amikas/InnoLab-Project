@@ -1,6 +1,5 @@
 package at.fhtw.ctfbackend.services;
 
-import at.fhtw.ctfbackend.entity.ChallengeInstanceEntity;
 import at.fhtw.ctfbackend.repository.ChallengeInstanceRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,11 +27,11 @@ public class EnvironmentCleanupService {
     public void cleanupExpired() {
         Instant now = Instant.now();
 
-        var all = instanceRepo.findAll();
-        for (ChallengeInstanceEntity inst : all) {
-            if ("RUNNING".equals(inst.getStatus()) && inst.getExpiresAt().isBefore(now)) {
-                logger.info("Cleaning expired instance: {}", inst.getInstanceId());
+        for (var inst : instanceRepo.findByStatusAndExpiresAtLessThanEqual("RUNNING", now)) {
+            try {
                 envService.cleanupAndReleasePort(inst.getInstanceId());
+            } catch (RuntimeException e) {
+                logger.warn("Could not clean instance {}; will retry", inst.getInstanceId(), e);
             }
         }
     }

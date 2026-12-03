@@ -3,14 +3,20 @@ package at.fhtw.ctfbackend.services;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import at.fhtw.ctfbackend.logging.LogSafe;
 import org.slf4j.Logger;
@@ -274,8 +280,7 @@ public class DockerService {
                     "--network", NETWORK_NAME,
                     "--label", "ctf.challenge.network=" + NETWORK_NAME,
                     "-e", "FLAG=" + flag,
-                    "-e", "CTF_SSH_PASSWORD=" + ctfSshPassword,
-                    "-p", sshPort + ":22"
+                    "-p", "127.0.0.1:" + sshPort + ":22"
             ));
 
             // Add memory limits and security constraints
@@ -371,13 +376,18 @@ public class DockerService {
         return output.toString().trim();
     }
 
-    private void setContainerSshPassword(String containerName) throws IOException, InterruptedException {
+    private void setContainerSshPassword(String containerName)
+            throws GeneralSecurityException, IOException, InterruptedException {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(ctfSshPassword.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        String password = HexFormat.of().formatHex(mac.doFinal(
+                ("ctf-terminal:" + containerName).getBytes(StandardCharsets.UTF_8)));
         ProcessBuilder passwordCommand = new ProcessBuilder(
                 "docker", "exec", "-i", containerName, "chpasswd");
         passwordCommand.redirectErrorStream(true);
         Process process = passwordCommand.start();
         try (var input = process.getOutputStream()) {
-            input.write(("ctfuser:" + ctfSshPassword + "\n").getBytes());
+            input.write(("ctfuser:" + password + "\n").getBytes(StandardCharsets.UTF_8));
         }
         if (process.waitFor() != 0) {
             throw new RuntimeException("Failed to configure challenge container SSH credentials");
@@ -396,12 +406,28 @@ public class DockerService {
             // Stop container (timeout after 10 seconds)
             ProcessBuilder stopCmd = new ProcessBuilder("docker", "stop", "-t", "10", containerName);
             Process stopProc = stopCmd.start();
-            stopProc.waitFor();
+            if (!stopProc.waitFor(15, TimeUnit.SECONDS)) {
+                stopProc.destroyForcibly();
+            }
 
             // Remove container
             ProcessBuilder rmCmd = new ProcessBuilder("docker", "rm", "-f", containerName);
             Process rmProc = rmCmd.start();
-            rmProc.waitFor();
+            if (!rmProc.waitFor(15, TimeUnit.SECONDS)) {
+                rmProc.destroyForcibly();
+                throw new IOException("Docker container removal timed out");
+            }
+            if (rmProc.exitValue() != 0) {
+                Process list = new ProcessBuilder("docker", "container", "ls", "--all", "--filter",
+                        "name=^/" + Pattern.quote(containerName) + "$", "--format", "{{.Names}}").start();
+                if (!list.waitFor(10, TimeUnit.SECONDS)) {
+                    list.destroyForcibly();
+                    throw new IOException("Docker container status check timed out");
+                }
+                if (list.exitValue() != 0 || list.getInputStream().read() != -1) {
+                    throw new IOException("Docker did not confirm removal");
+                }
+            }
 
             logger.info(" Container stopped and removed: {}", containerName);
 

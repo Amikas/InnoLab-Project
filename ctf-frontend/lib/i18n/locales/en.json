@@ -146,9 +146,10 @@
   "scoreboard": {
     "metaTitle": "Scoreboard | CTF Platform",
     "title": "Scoreboard",
-    "description": "Top 100 solvers, ranked by challenges solved.",
+    "description": "Top 100 solvers, ranked by points earned.",
     "rank": "Rank",
     "username": "Username",
+    "points": "Points",
     "solved": "Challenges solved",
     "loading": "Loading scoreboard…",
     "empty": "No challenges have been solved yet.",

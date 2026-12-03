@@ -1,5 +1,6 @@
 package at.fhtw.ctfbackend.repository;
 
+import at.fhtw.ctfbackend.dto.LeaderboardEntry;
 import at.fhtw.ctfbackend.entity.Solve;
 import at.fhtw.ctfbackend.entity.UserEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -50,6 +51,14 @@ public interface SolveRepository extends JpaRepository<Solve, Long> {
 
     @Query("SELECT s.username, COUNT(s) as solveCount FROM Solve s GROUP BY s.username ORDER BY solveCount DESC")
     List<Object[]> findTopSolvers(Pageable pageable);
+
+    @Query("""
+            SELECT new at.fhtw.ctfbackend.dto.LeaderboardEntry(
+                s.username, COUNT(s), COALESCE(SUM(s.pointsEarned), 0L))
+            FROM Solve s GROUP BY s.username
+            ORDER BY COALESCE(SUM(s.pointsEarned), 0L) DESC, COUNT(s) DESC, s.username ASC
+            """)
+    List<LeaderboardEntry> findLeaderboard(Pageable pageable);
 
     @Query("SELECT s.challengeId, COUNT(s) as solveCount FROM Solve s GROUP BY s.challengeId ORDER BY solveCount DESC")
     List<Object[]> findMostSolvedChallenges(Pageable pageable);

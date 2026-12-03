@@ -27,6 +27,7 @@ export interface Challenge {
     flag?: string
     hints?: string[]
     hintsDe?: string[]
+    hintCount?: number
     files?: { name: string; url: string }[]
 
     // NEW FIELDS for instance-based challenges (from backend)

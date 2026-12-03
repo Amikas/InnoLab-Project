@@ -1,5 +1,6 @@
 package at.fhtw.ctfbackend.controller;
 
+import at.fhtw.ctfbackend.dto.LeaderboardEntry;
 import at.fhtw.ctfbackend.dto.SolveResponse;
 import at.fhtw.ctfbackend.services.SolveService;
 import org.springframework.http.ResponseEntity;
@@ -95,6 +96,11 @@ public class SolveController {
     public ResponseEntity<Map<String, Long>> getTopSolvers(@RequestParam(defaultValue = "10") int limit) {
         Map<String, Long> topSolvers = solveService.getTopSolvers(limit);
         return ResponseEntity.ok(topSolvers);
+    }
+
+    @GetMapping("/leaderboard")
+    public List<LeaderboardEntry> getLeaderboard(@RequestParam(defaultValue = "10") int limit) {
+        return solveService.getLeaderboard(limit);
     }
 
     /**

@@ -4,6 +4,7 @@ import at.fhtw.ctfbackend.entity.ChallengeInstanceEntity;
 import at.fhtw.ctfbackend.entity.UserEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
+import java.time.Instant;
 
 import java.util.List;
 import java.util.Optional;
@@ -26,4 +27,6 @@ public interface ChallengeInstanceRepository extends JpaRepository<ChallengeInst
     Optional<ChallengeInstanceEntity> findByInstanceId(String instanceId);
 
     List<ChallengeInstanceEntity> findByChallengeId(String challengeId);
+
+    List<ChallengeInstanceEntity> findByStatusAndExpiresAtLessThanEqual(String status, Instant expiresAt);
 }
