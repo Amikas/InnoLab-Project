@@ -43,29 +43,67 @@
     "communityDesc": "Lernen Sie von anderen und teilen Sie Ihr Wissen"
   },
   "onboarding": {
-    "title": "Hier starten",
-    "subtitle": "Drei schnelle Schritte zum Einstieg",
-    "progress": "{done} von {total} erledigt",
+    "title": "Willkommen auf der CTF-Plattform",
+    "subtitle": "Eine kurze geführte Tour: Kurs finden, erste Challenge lösen und Fortschritt ansehen.",
+    "stepCounter": "Schritt {current} von {total}",
+    "skip": "Überspringen",
     "steps": {
-      "profile": {
-        "title": "Profil vervollständigen",
-        "description": "Anzeigename und Kontodaten ansehen",
-        "action": "Profil öffnen"
+      "welcome": {
+        "title": "Willkommen",
+        "body": "Diese Tour zeigt dir die Plattform in fünf Minuten: Kurse vermitteln die Konzepte, Challenges testen sie, und die Bestenliste hält deinen Fortschritt fest.",
+        "action": "Tour starten",
+        "hint": "Drücke auf Tour starten."
       },
-      "firstFlag": {
-        "title": "Erste Challenge lösen",
-        "description": "Wähle eine einfache Challenge und erobere die Flagge",
-        "action": "Challenges ansehen"
+      "courses": {
+        "title": "Kurse entdecken",
+        "body": "Kurse bündeln Lektionen nach Thema. Beginne mit dem ersten Kurs, um das Konzept für deine erste Challenge zu lernen.",
+        "action": "Zu den Kursen",
+        "hint": "Öffne die Kurs-Seite."
       },
-      "firstLesson": {
+      "lesson": {
         "title": "Erste Lektion lesen",
-        "description": "Kurse erklären die Konzepte hinter den Challenges",
-        "action": "Kurse ansehen"
+        "body": "Die Lektion erklärt die Technik, die du gleich anwendest. Lektionen verlinken direkt auf die passenden Challenges.",
+        "action": "Lektion öffnen",
+        "hint": "Öffne die erste Lektion des Kurses."
+      },
+      "challenge": {
+        "title": "Verlinkte Challenge öffnen",
+        "body": "Jede Lektion verlinkt auf eine Challenge, in der du das Gelernte anwendest. Lade die Dateien herunter und lies die Beschreibung.",
+        "action": "Challenge öffnen",
+        "hint": "Öffne die zur Lektion verlinkte Challenge."
+      },
+      "hints": {
+        "title": "Tipp ausprobieren",
+        "body": "Keine Idee? Jede Challenge bietet Tipps. Öffne einen, um zu sehen, wie sie funktionieren — du kannst die Challenge auch ohne Tipps lösen.",
+        "action": "Zur Challenge",
+        "hint": "Öffne einen Tipp auf der Challenge-Seite."
+      },
+      "flag": {
+        "title": "Flagge erobern",
+        "body": "Löse die Challenge und reiche die Flagge ein. Richtige Einreichungen bringen Punkte und erscheinen in deinem Fortschritt.",
+        "action": "Zur Challenge",
+        "hint": "Löse die Challenge und reiche die Flagge ein."
+      },
+      "profile": {
+        "title": "Fortschritt ansehen",
+        "body": "Dein Profil zeigt deine Lösungen, Punkte und Kategorie-Übersicht. Das war die Plattform — jetzt bist du dran.",
+        "action": "Profil öffnen",
+        "hint": "Öffne dein Profil."
       }
     },
-    "complete": {
-      "badge": "Bereit!",
-      "message": "Du bist startklar — ab zu den Challenges."
+    "banner": {
+      "stepCounter": "Geführte Tour — Schritt {current} von {total}",
+      "continueAction": "Weiter"
+    },
+    "finish": {
+      "title": "Tour geschafft!",
+      "message": "Du kennst dich jetzt aus. Viel Erfolg bei den Challenges.",
+      "action": "Zur Startseite"
+    },
+    "resume": {
+      "title": "Geführte Tour starten",
+      "body": "Kurs finden, erste Challenge lösen und Fortschritt ansehen.",
+      "action": "Tour starten"
     }
   },
   "cta": {

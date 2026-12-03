@@ -2,6 +2,7 @@ package at.fhtw.ctfbackend.services;
 
 import at.fhtw.ctfbackend.dto.OnboardingProgressDto;
 import at.fhtw.ctfbackend.entity.OnboardingProgress;
+import at.fhtw.ctfbackend.repository.LessonRepository;
 import at.fhtw.ctfbackend.repository.OnboardingProgressRepository;
 import java.util.List;
 import java.util.Optional;
@@ -23,74 +24,124 @@ class OnboardingProgressServiceTest {
     @Mock
     private OnboardingProgressRepository onboardingProgressRepository;
 
+    @Mock
+    private LessonRepository lessonRepository;
+
     @BeforeEach
     void setUp() {
-        service = new OnboardingProgressService(onboardingProgressRepository);
+        service = new OnboardingProgressService(onboardingProgressRepository, lessonRepository);
     }
 
     @Test
-    void getProgressCreatesRowWithAllStepsUndone() {
+    void emptyStateHasNoStepsAndStartsAtWelcome() {
         when(onboardingProgressRepository.findByUsername("alice")).thenReturn(Optional.empty());
         when(onboardingProgressRepository.save(any(OnboardingProgress.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        OnboardingProgressDto dto = service.getProgress("alice");
+        OnboardingProgressDto dto = service.getState("alice");
 
-        assertFalse(dto.isProfileDone());
-        assertFalse(dto.isFirstFlagDone());
-        assertFalse(dto.isFirstLessonDone());
+        assertTrue(dto.getCompletedSteps().isEmpty());
+        assertEquals("welcome", dto.getCurrentStep());
+        assertFalse(dto.isAllDone());
         verify(onboardingProgressRepository).save(argThat(
-                progress -> "alice".equals(progress.getUsername())));
+                progress -> "alice".equals(progress.getUsername())
+                        && "[]".equals(progress.getCompletedSteps())));
     }
 
     @Test
-    void markStepFlipsExactlyOneFlag() {
-        List<String> steps = List.of("profile", "firstFlag", "firstLesson");
+    void markStepAddsExactlyOneStepAndAdvancesCurrentStep() {
+        OnboardingProgress progress = existingProgress();
+        stubSave();
 
-        for (String step : steps) {
-            OnboardingProgressRepository repository = mock(OnboardingProgressRepository.class);
-            OnboardingProgress progress = new OnboardingProgress("alice");
-            when(repository.findByUsername("alice")).thenReturn(Optional.of(progress));
-            when(repository.save(any(OnboardingProgress.class)))
-                    .thenAnswer(invocation -> invocation.getArgument(0));
+        OnboardingProgressDto dto = service.markStep("alice", OnboardingStep.WELCOME);
 
-            OnboardingProgressDto dto = new OnboardingProgressService(repository)
-                    .markStep("alice", step);
-
-            List<Boolean> flags = List.of(
-                    dto.isProfileDone(),
-                    dto.isFirstFlagDone(),
-                    dto.isFirstLessonDone());
-            assertEquals(1, flags.stream().filter(Boolean::booleanValue).count(), step);
-            assertTrue(flags.get(steps.indexOf(step)), step);
-        }
+        assertEquals(List.of("welcome"), dto.getCompletedSteps());
+        assertEquals("courses", dto.getCurrentStep());
+        assertFalse(dto.isAllDone());
+        assertEquals("[\"welcome\"]", progress.getCompletedSteps());
+        verify(onboardingProgressRepository).save(progress);
     }
 
     @Test
     void markStepIsIdempotent() {
-        OnboardingProgress progress = new OnboardingProgress("alice");
-        when(onboardingProgressRepository.findByUsername("alice"))
-                .thenReturn(Optional.of(progress));
-        when(onboardingProgressRepository.save(any(OnboardingProgress.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+        OnboardingProgress progress = existingProgress();
+        stubSave();
 
-        service.markStep("alice", "firstFlag");
-        OnboardingProgressDto dto = service.markStep("alice", "firstFlag");
+        service.markStep("alice", OnboardingStep.WELCOME);
+        OnboardingProgressDto dto = service.markStep("alice", "welcome");
 
-        assertTrue(dto.isFirstFlagDone());
-        assertFalse(dto.isProfileDone());
-        assertFalse(dto.isFirstLessonDone());
+        assertEquals(List.of("welcome"), dto.getCompletedSteps());
+        assertEquals("courses", dto.getCurrentStep());
         verify(onboardingProgressRepository, times(1)).save(progress);
     }
 
     @Test
-    void markStepRejectsUnknownStep() {
-        when(onboardingProgressRepository.findByUsername("alice"))
-                .thenReturn(Optional.of(new OnboardingProgress("alice")));
+    void outOfOrderMarkingKeepsCanonicalOrderAndFirstIncompleteCurrentStep() {
+        OnboardingProgress progress = existingProgress();
+        stubSave();
 
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> service.markStep("alice", "bogus"));
-        verify(onboardingProgressRepository, never()).save(any(OnboardingProgress.class));
+        service.markStep("alice", OnboardingStep.FLAG);
+        OnboardingProgressDto dto = service.markStep("alice", OnboardingStep.WELCOME);
+
+        assertEquals(List.of("welcome", "flag"), dto.getCompletedSteps());
+        assertEquals("courses", dto.getCurrentStep());
+        assertEquals("[\"welcome\",\"flag\"]", progress.getCompletedSteps());
+    }
+
+    @Test
+    void markUnknownStepThrowsAndDoesNotPersist() {
+        assertThrows(IllegalArgumentException.class, () -> service.markStep("alice", "bogus"));
+
+        verifyNoInteractions(onboardingProgressRepository);
+    }
+
+    @Test
+    void markingAllStepsCompletesTheTour() {
+        OnboardingProgress progress = existingProgress();
+        stubSave();
+
+        OnboardingProgressDto dto = null;
+        for (OnboardingStep step : OnboardingStep.values()) {
+            dto = service.markStep("alice", step);
+        }
+
+        assertNotNull(dto);
+        assertEquals(OnboardingStep.wireNamesInOrder(), dto.getCompletedSteps());
+        assertNull(dto.getCurrentStep());
+        assertTrue(dto.isAllDone());
+    }
+
+    @Test
+    void legacyNullColumnIsTreatedAsEmpty() {
+        OnboardingProgress progress = existingProgress();
+        progress.setCompletedSteps(null);
+
+        OnboardingProgressDto dto = service.getState("alice");
+
+        assertTrue(dto.getCompletedSteps().isEmpty());
+        assertEquals("welcome", dto.getCurrentStep());
+    }
+
+    @Test
+    void unknownStoredStepNamesAreIgnored() {
+        OnboardingProgress progress = existingProgress();
+        progress.setCompletedSteps("[\"welcome\",\"removed-step\"]");
+
+        OnboardingProgressDto dto = service.getState("alice");
+
+        assertEquals(List.of("welcome"), dto.getCompletedSteps());
+        assertEquals("courses", dto.getCurrentStep());
+    }
+
+    private OnboardingProgress existingProgress() {
+        OnboardingProgress progress = new OnboardingProgress("alice");
+        when(onboardingProgressRepository.findByUsername("alice"))
+                .thenReturn(Optional.of(progress));
+        return progress;
+    }
+
+    private void stubSave() {
+        when(onboardingProgressRepository.save(any(OnboardingProgress.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
     }
 }

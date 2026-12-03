@@ -7,6 +7,8 @@ import at.fhtw.ctfbackend.repository.ChallengeRepository;
 import at.fhtw.ctfbackend.repository.HintRevealRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -17,6 +19,8 @@ import java.util.Optional;
 @Service
 public class HintService {
 
+    private static final Logger logger = LoggerFactory.getLogger(HintService.class);
+
     // Penalties per hint index: Hint 0 = 10%, Hint 1 = 20%, Hint 2 = 25%
     private static final int[] HINT_PENALTIES = {10, 20, 25};
 
@@ -26,11 +30,14 @@ public class HintService {
     private final HintRevealRepository hintRevealRepository;
     private final ChallengeRepository challengeRepository;
     private final UserService userService;
+    private final OnboardingProgressService onboardingProgressService;
 
-    public HintService(HintRevealRepository hintRevealRepository, ChallengeRepository challengeRepository, UserService userService) {
+    public HintService(HintRevealRepository hintRevealRepository, ChallengeRepository challengeRepository,
+            UserService userService, OnboardingProgressService onboardingProgressService) {
         this.hintRevealRepository = hintRevealRepository;
         this.challengeRepository = challengeRepository;
         this.userService = userService;
+        this.onboardingProgressService = onboardingProgressService;
     }
 
     /**
@@ -75,6 +82,7 @@ public class HintService {
         // All checks passed — save the reveal and return the hint text
         HintReveal reveal = new HintReveal(user, challenge, hintIndex);
         hintRevealRepository.save(reveal);
+        markHintsStep(username);
 
         return hints.get(hintIndex);
     }
@@ -99,6 +107,16 @@ public class HintService {
             hints.add(text == null ? "" : text);
         }
         return hints;
+    }
+
+    private void markHintsStep(String username) {
+        try {
+            onboardingProgressService.markStep(username, OnboardingStep.HINTS);
+        } catch (Exception e) {
+            // Onboarding progress must never break hint reveals.
+            logger.debug("Failed to mark hints onboarding step for user {}: {}",
+                    username, e.getMessage());
+        }
     }
 
     /**

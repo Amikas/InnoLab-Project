@@ -1,8 +1,10 @@
 package at.fhtw.ctfbackend.controller;
 
 import at.fhtw.ctfbackend.dto.OnboardingProgressDto;
+import at.fhtw.ctfbackend.dto.OnboardingStarterDto;
 import at.fhtw.ctfbackend.services.OnboardingProgressService;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -35,30 +37,32 @@ class OnboardingControllerTest {
     }
 
     @Test
-    void getProgressReturnsDtoForAuthenticatedUser() throws Exception {
-        when(onboardingProgressService.getProgress("alice"))
-                .thenReturn(new OnboardingProgressDto(false, true, false));
+    void getStateReturnsCompletedCurrentAndAllDoneForAuthenticatedUser() throws Exception {
+        when(onboardingProgressService.getState("alice"))
+                .thenReturn(new OnboardingProgressDto(List.of("welcome"), "courses", false));
 
         mockMvc.perform(get("/api/onboarding").principal(authentication("alice")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.profileDone").value(false))
-                .andExpect(jsonPath("$.firstFlagDone").value(true))
-                .andExpect(jsonPath("$.firstLessonDone").value(false));
+                .andExpect(jsonPath("$.completedSteps[0]").value("welcome"))
+                .andExpect(jsonPath("$.completedSteps.length()").value(1))
+                .andExpect(jsonPath("$.currentStep").value("courses"))
+                .andExpect(jsonPath("$.allDone").value(false));
 
-        verify(onboardingProgressService).getProgress("alice");
+        verify(onboardingProgressService).getState("alice");
     }
 
     @Test
-    void markStepReturnsUpdatedDtoForAuthenticatedUser() throws Exception {
-        when(onboardingProgressService.markStep("alice", "profile"))
-                .thenReturn(new OnboardingProgressDto(true, false, false));
+    void markStepReturnsUpdatedStateForAuthenticatedUser() throws Exception {
+        when(onboardingProgressService.markStep("alice", "lesson"))
+                .thenReturn(new OnboardingProgressDto(List.of("welcome", "courses", "lesson"),
+                        "challenge", false));
 
-        mockMvc.perform(post("/api/onboarding/steps/profile")
+        mockMvc.perform(post("/api/onboarding/steps/lesson")
                         .principal(authentication("alice")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.profileDone").value(true))
-                .andExpect(jsonPath("$.firstFlagDone").value(false))
-                .andExpect(jsonPath("$.firstLessonDone").value(false));
+                .andExpect(jsonPath("$.completedSteps[2]").value("lesson"))
+                .andExpect(jsonPath("$.currentStep").value("challenge"))
+                .andExpect(jsonPath("$.allDone").value(false));
     }
 
     @Test
@@ -70,5 +74,26 @@ class OnboardingControllerTest {
                         .principal(authentication("alice")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Bad request"));
+    }
+
+    @Test
+    void starterEndpointReturnsFirstLinkedLessonAndChallenge() throws Exception {
+        when(onboardingProgressService.getStarterLesson())
+                .thenReturn(Optional.of(new OnboardingStarterDto("web-basics", 42L, "web-xss")));
+
+        mockMvc.perform(get("/api/onboarding/starter").principal(authentication("alice")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.courseSlug").value("web-basics"))
+                .andExpect(jsonPath("$.lessonId").value(42))
+                .andExpect(jsonPath("$.challengeId").value("web-xss"));
+    }
+
+    @Test
+    void starterEndpointReturnsNotFoundWhenNoEligibleLessonExists() throws Exception {
+        when(onboardingProgressService.getStarterLesson()).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/api/onboarding/starter").principal(authentication("alice")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("No starter lesson available"));
     }
 }

@@ -43,29 +43,67 @@
     "communityDesc": "Learn from others and share your knowledge"
   },
   "onboarding": {
-    "title": "Start here",
-    "subtitle": "Three quick steps to get going",
-    "progress": "{done} of {total} done",
+    "title": "Welcome to the CTF platform",
+    "subtitle": "A short guided tour: find a course, solve your first challenge and see your progress.",
+    "stepCounter": "Step {current} of {total}",
+    "skip": "Skip tour",
     "steps": {
+      "welcome": {
+        "title": "Welcome",
+        "body": "This tour shows you the platform in five minutes: courses teach the concepts, challenges test them, and the scoreboard keeps track of your progress.",
+        "action": "Start the tour",
+        "hint": "Press Start to begin."
+      },
+      "courses": {
+        "title": "Explore the courses",
+        "body": "Courses group lessons by topic. Start with the first course to learn the concept behind your first challenge.",
+        "action": "Go to courses",
+        "hint": "Open the Courses page."
+      },
+      "lesson": {
+        "title": "Read the first lesson",
+        "body": "The lesson explains the technique you are about to use. Lessons link directly to the challenges they prepare you for.",
+        "action": "Open the lesson",
+        "hint": "Open the first lesson of the course."
+      },
+      "challenge": {
+        "title": "Open the linked challenge",
+        "body": "Every lesson links to a challenge where you apply what you just learned. Download the files and read the description.",
+        "action": "Open the challenge",
+        "hint": "Open the challenge linked from the lesson."
+      },
+      "hints": {
+        "title": "Try a hint",
+        "body": "Stuck? Each challenge offers hints. Reveal one to see how they work — you can solve the challenge without them.",
+        "action": "Go to the challenge",
+        "hint": "Reveal one hint on the challenge page."
+      },
+      "flag": {
+        "title": "Capture the flag",
+        "body": "Solve the challenge and submit the flag. Correct submissions earn points and show up in your progress.",
+        "action": "Go to the challenge",
+        "hint": "Solve the challenge and submit the flag."
+      },
       "profile": {
-        "title": "Complete your profile",
-        "description": "See your display name and account details",
-        "action": "Open profile"
-      },
-      "firstFlag": {
-        "title": "Solve your first challenge",
-        "description": "Pick an easy challenge and capture the flag",
-        "action": "Browse challenges"
-      },
-      "firstLesson": {
-        "title": "Read your first lesson",
-        "description": "Courses explain the concepts behind the challenges",
-        "action": "Browse courses"
+        "title": "See your progress",
+        "body": "Your profile shows your solves, points and category breakdown. That is the platform in a nutshell — now go play.",
+        "action": "Open my profile",
+        "hint": "Open your profile."
       }
     },
-    "complete": {
-      "badge": "All set!",
-      "message": "You are ready to go — head to the challenges."
+    "banner": {
+      "stepCounter": "Guided tour — step {current} of {total}",
+      "continueAction": "Continue"
+    },
+    "finish": {
+      "title": "Tour complete!",
+      "message": "You know your way around now. Good luck with the challenges.",
+      "action": "Go to the home page"
+    },
+    "resume": {
+      "title": "Take the guided tour",
+      "body": "Find a course, solve your first challenge and see your progress.",
+      "action": "Start the tour"
     }
   },
   "cta": {

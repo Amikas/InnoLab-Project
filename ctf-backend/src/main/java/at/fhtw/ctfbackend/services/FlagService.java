@@ -59,7 +59,7 @@ public class FlagService {
             }
 
             if (isValid) {
-                markFirstFlagStep(username);
+                markOnboardingStep(username, OnboardingStep.FLAG);
             }
 
             return isValid;
@@ -74,13 +74,13 @@ public class FlagService {
         }
     }
 
-    private void markFirstFlagStep(String username) {
+    private void markOnboardingStep(String username, OnboardingStep step) {
         try {
-            onboardingProgressService.markStep(username, "firstFlag");
+            onboardingProgressService.markStep(username, step);
         } catch (Exception e) {
             // Onboarding progress must never break flag submission.
-            logger.debug("Failed to mark firstFlag onboarding step for user {}: {}",
-                    username, e.getMessage());
+            logger.debug("Failed to mark {} onboarding step for user {}: {}",
+                    step.getWireName(), username, e.getMessage());
         }
     }
 

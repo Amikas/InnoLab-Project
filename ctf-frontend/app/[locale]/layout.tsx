@@ -7,6 +7,7 @@ import Navbar from "@/components/navbar"
 import Footer from "@/components/footer"
 import { ThemeProvider } from "@/components/theme-provider"
 import { AuthProvider } from "@/lib/hooks/use-auth"
+import { OnboardingBanner } from "@/components/onboarding/onboarding-banner"
 import I18nProvider from "@/components/providers/i18n-provider"
 import { getDictionary } from "@/lib/i18n/dictionaries"
 import {
@@ -52,6 +53,7 @@ export default async function RootLayout({ children, params }: LayoutProps) {
   const { locale: raw } = await params
   if (!isSupportedLocale(raw)) notFound()
   const locale = raw ?? DEFAULT_LOCALE
+  const dict = getDictionary(locale)
 
   return (
     <html lang={locale} className={`${inter.variable} ${jetbrainsMono.variable}`}>
@@ -62,6 +64,13 @@ export default async function RootLayout({ children, params }: LayoutProps) {
               <Navbar />
               <main className="flex-1">{children}</main>
               <Footer locale={locale} />
+              <OnboardingBanner
+                labels={{
+                  stepCounter: dict.onboarding.banner.stepCounter,
+                  continueAction: dict.onboarding.banner.continueAction,
+                  steps: dict.onboarding.steps,
+                }}
+              />
             </AuthProvider>
           </I18nProvider>
           <Toaster />

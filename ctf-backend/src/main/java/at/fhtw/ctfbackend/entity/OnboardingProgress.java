@@ -23,18 +23,13 @@ public class OnboardingProgress {
     @Column(nullable = false, unique = true)
     private String username;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
-    private UserEntity user;
-
-    @Column(nullable = false)
-    private boolean profileDone = false;
-
-    @Column(nullable = false)
-    private boolean firstFlagDone = false;
-
-    @Column(nullable = false)
-    private boolean firstLessonDone = false;
+    /**
+     * JSON array of completed onboarding step wire names, e.g. {@code ["welcome","courses"]}.
+     * The default also lets Hibernate add the column to existing tables without a
+     * separate migration.
+     */
+    @Column(nullable = false, columnDefinition = "TEXT default '[]'")
+    private String completedSteps = "[]";
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
