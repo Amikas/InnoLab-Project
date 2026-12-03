@@ -1,0 +1,1 @@
+CTF staging QA fixture. Verify that this file downloads unchanged.

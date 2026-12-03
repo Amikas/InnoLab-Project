@@ -272,6 +272,7 @@ public class DockerService {
                     "docker", "run", "-d",
                     "--name", containerName,
                     "--network", NETWORK_NAME,
+                    "--label", "ctf.challenge.network=" + NETWORK_NAME,
                     "-e", "FLAG=" + flag,
                     "-e", "CTF_SSH_PASSWORD=" + ctfSshPassword,
                     "-p", sshPort + ":22"
