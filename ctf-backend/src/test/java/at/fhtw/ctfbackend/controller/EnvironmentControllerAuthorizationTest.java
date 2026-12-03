@@ -4,6 +4,7 @@ import at.fhtw.ctfbackend.entity.ChallengeInstanceEntity;
 import at.fhtw.ctfbackend.entity.UserEntity;
 import at.fhtw.ctfbackend.security.JwtUtil;
 import at.fhtw.ctfbackend.services.EnvironmentService;
+import at.fhtw.ctfbackend.services.EnvironmentService.TerminalTarget;
 import at.fhtw.ctfbackend.services.UserService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.time.Instant;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.anyString;
@@ -24,6 +26,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = "JWT_SECRET=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
@@ -83,6 +86,27 @@ class EnvironmentControllerAuthorizationTest {
 
         mockMvc.perform(get("/api/environment/instance/inst-1").cookie(authCookie("userB")))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void terminalTargetReturnsTheAuthorizedAddressAndOrigin() throws Exception {
+        String origin = "http://localhost:3000";
+        when(environmentService.getTerminalTarget("userA", "inst-1")).thenReturn(
+                new TerminalTarget("inst-1", "ctf-inst-1", "172.20.0.2", Instant.parse("2099-01-01T00:00:00Z")));
+
+        mockMvc.perform(get("/api/environment/instance/inst-1/terminal")
+                        .header("Origin", origin).cookie(authCookie("userA")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", origin))
+                .andExpect(jsonPath("$.host").value("172.20.0.2"))
+                .andExpect(jsonPath("$.expiresAt").value("2099-01-01T00:00:00Z"));
+    }
+
+    @Test
+    void terminalTargetRejectsAnUntrustedOrigin() throws Exception {
+        mockMvc.perform(get("/api/environment/instance/inst-1/terminal")
+                        .header("Origin", "http://untrusted.example").cookie(authCookie("userA")))
+                .andExpect(status().isForbidden());
     }
 
     @Test

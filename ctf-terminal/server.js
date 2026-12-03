@@ -184,9 +184,11 @@ wss.on("connection", async (ws, req) => {
     const abort = new AbortController();
     let conn;
     let shell = null;
+    let expiryTimer;
     ws.on('error', () => ws.terminate());
     ws.on('close', () => {
         abort.abort();
+        clearTimeout(expiryTimer);
         if (shell) shell.end();
         if (conn) conn.end();
     });
@@ -199,6 +201,7 @@ wss.on("connection", async (ws, req) => {
             ws.close(1008, 'Terminal access denied');
             return;
         }
+        expiryTimer = setTimeout(() => ws.close(1008, 'Challenge instance expired'), target.expiresAt - Date.now());
 
         ws.send("\r\n\x1b[1;36m Waiting for SSH service to start...\x1b[0m\r\n");
         const { sshHost, sshPortNum, instanceId } = target;
