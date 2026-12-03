@@ -34,10 +34,11 @@ public class DockerService {
     private static final Pattern IMAGE_NAME_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9._/-]{0,127}(:[a-zA-Z0-9._-]{0,127})?$");
     private static final Pattern CHALLENGE_ID_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9_.-]{0,62}$");
 
-    // Shared bridge network every challenge container joins. A missing network
-    // makes every `docker run` fail with "network ctf-network not found" — the
-    // backend creates it on demand so environments self-heal after a wipe.
-    private static final String NETWORK_NAME = "ctf-network";
+    @Value("${CTF_TERMINAL_CONTAINER:}")
+    private String terminalContainer;
+
+    @Value("${CTF_DOCKER_NETWORK_NAME:ctf-network}")
+    private String deploymentNetworkLabel;
 
     // Base path for challenges
     @Value("${challenges.base.path:./challenges}")
@@ -150,17 +151,9 @@ public class DockerService {
      * Build and run a challenge in one step with automatic file setup
      */
     public String buildAndRun(String challengeId,
-            String containerName,
-            String flag,
-            int sshPort) {
-        return buildAndRun(challengeId, null, containerName, flag, sshPort);
-    }
-
-    public String buildAndRun(String challengeId,
             String imageRevision,
             String containerName,
-            String flag,
-            int sshPort) {
+            String flag) {
 
         validateChallengeId(challengeId);
 
@@ -185,7 +178,7 @@ public class DockerService {
 
         // Run container
         logger.info(" Running container: {}", containerName);
-        runContainer(containerName, imageTag, flag, sshPort);
+        runContainer(containerName, imageTag, flag);
 
         return containerName;
     }
@@ -251,42 +244,35 @@ public class DockerService {
     /**
      * Run a container with security constraints
      */
-    public void runContainer(String containerName, String imageName, String flag,
-            int sshPort) {
+    public void runContainer(String containerName, String imageName, String flag) {
 
-        logger.debug("Running container - Image: {}, Name: {}, SSH Port: {}", imageName, containerName, sshPort);
-
-        // Ensure the shared challenge network exists (creates it if missing).
-        // Prevents "network ctf-network not found" failures after a Docker
-        // network wipe or on a fresh host.
-        ensureNetworkExists();
-
-        // Check for existing container with same name (race condition with cleanup)
-        if (containerExists(containerName)) {
-            logger.warn("WARNING: Container {} already exists, removing before run", containerName);
-            try {
-                stopContainer(containerName);
-            } catch (Exception e) {
-                logger.warn("Graceful stop failed, killing: {}", containerName);
-                killContainer(containerName);
-            }
-        }
+        logger.debug("Running container - Image: {}, Name: {}", imageName, containerName);
 
         try {
+            validateContainerName(containerName);
+            String network = instanceNetwork(containerName);
+            if (terminalContainer.isBlank()) {
+                dockerCommand("network", "create", "--internal", network);
+            } else {
+                dockerCommand("network", "create", "--internal", "--opt",
+                        "com.docker.network.bridge.gateway_mode_ipv4=isolated", network);
+            }
+
             // Build command
             List<String> command = new ArrayList<>(Arrays.asList(
                     "docker", "run", "-d",
                     "--name", containerName,
-                    "--network", NETWORK_NAME,
-                    "--label", "ctf.challenge.network=" + NETWORK_NAME,
-                    "-e", "FLAG=" + flag,
-                    "-p", "127.0.0.1:" + sshPort + ":22"
+                    "--network", network,
+                    "--label", "ctf.challenge.network=" + deploymentNetworkLabel,
+                    "-e", "FLAG=" + flag
             ));
 
             // Add memory limits and security constraints
             command.add("--memory=512m");
             command.add("--cpus=1.0");
             command.add("--pids-limit=256");
+            command.add("--log-opt=max-size=10m");
+            command.add("--log-opt=max-file=2");
             command.add("--tmpfs=/tmp:rw,noexec,nosuid,size=100m");
 
             command.add(imageName);
@@ -317,6 +303,9 @@ public class DockerService {
             }
 
             setContainerSshPassword(containerName);
+            if (!terminalContainer.isBlank()) {
+                dockerCommand("network", "connect", network, terminalContainer);
+            }
 
             // Wait a moment for container to fully initialize
             Thread.sleep(2000);
@@ -327,38 +316,43 @@ public class DockerService {
         }
     }
 
-    /**
-     * Ensure the shared challenge network exists, creating it if missing.
-     * Docker's `docker network create` is idempotent enough for our purposes:
-     * we inspect first to avoid noisy "already exists" errors on every start.
-     */
-    private void ensureNetworkExists() {
-        try {
-            ProcessBuilder pb = new ProcessBuilder("docker", "network", "inspect", NETWORK_NAME);
-            Process process = pb.start();
-            boolean exists = process.waitFor() == 0;
-            if (exists) {
-                return;
-            }
-
-            logger.warn("Docker network '{}' missing, creating it", NETWORK_NAME);
-            ProcessBuilder create = new ProcessBuilder("docker", "network", "create", NETWORK_NAME);
-            create.redirectErrorStream(true);
-            Process createProc = create.start();
-            String createOutput = readProcessOutput(createProc);
-            if (createProc.waitFor() != 0) {
-                // Another process may have created it concurrently; verify.
-                ProcessBuilder recheck = new ProcessBuilder("docker", "network", "inspect", NETWORK_NAME);
-                if (recheck.start().waitFor() != 0) {
-                    // Include the CLI output so the underlying cause (e.g. a
-                    // stopped Docker daemon) is preserved for error mapping.
-                    throw new RuntimeException("Failed to create Docker network '" + NETWORK_NAME + "': " + createOutput);
-                }
-            }
-            logger.info("Docker network '{}' ready", NETWORK_NAME);
-        } catch (IOException | InterruptedException e) {
-            throw new RuntimeException("Failed to ensure Docker network '" + NETWORK_NAME + "': " + e.getMessage(), e);
+    public String terminalAddress(String containerName) {
+        validateContainerName(containerName);
+        if (!terminalContainer.isBlank()) {
+            return containerName;
         }
+        try {
+            return dockerCommand("container", "inspect", "--format",
+                    "{{with index .NetworkSettings.Networks \"" + instanceNetwork(containerName) + "\"}}{{.IPAddress}}{{end}}",
+                    containerName);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not resolve challenge network", e);
+        }
+    }
+
+    private String instanceNetwork(String containerName) {
+        return containerName + "-net";
+    }
+
+    private String dockerCommand(String... args) throws IOException {
+        List<String> command = new ArrayList<>();
+        command.add("docker");
+        command.addAll(List.of(args));
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        try {
+            if (!process.waitFor(15, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                throw new IOException("Docker command timed out: " + args[0]);
+            }
+        } catch (InterruptedException e) {
+            process.destroyForcibly();
+            Thread.currentThread().interrupt();
+            throw new IOException("Docker command interrupted", e);
+        }
+        if (process.exitValue() != 0) {
+            throw new IOException("Docker command failed: " + args[0]);
+        }
+        return readProcessOutput(process);
     }
 
     /**
@@ -419,7 +413,7 @@ public class DockerService {
             }
             if (rmProc.exitValue() != 0) {
                 Process list = new ProcessBuilder("docker", "container", "ls", "--all", "--filter",
-                        "name=^/" + Pattern.quote(containerName) + "$", "--format", "{{.Names}}").start();
+                        "name=^/" + containerName + "$", "--format", "{{.Names}}").start();
                 if (!list.waitFor(10, TimeUnit.SECONDS)) {
                     list.destroyForcibly();
                     throw new IOException("Docker container status check timed out");
@@ -429,6 +423,18 @@ public class DockerService {
                 }
             }
 
+            String network = instanceNetwork(containerName);
+            if (!dockerCommand("network", "ls", "--filter", "name=^" + network + "$", "--format", "{{.Name}}").isEmpty()) {
+                if (!terminalContainer.isBlank()) {
+                    // The gateway may already have disconnected or been recreated.
+                    try {
+                        dockerCommand("network", "disconnect", "-f", network, terminalContainer);
+                    } catch (IOException ignored) {
+                        // Network removal below confirms there are no remaining endpoints.
+                    }
+                }
+                dockerCommand("network", "rm", network);
+            }
             logger.info(" Container stopped and removed: {}", containerName);
 
         } catch (Exception e) {

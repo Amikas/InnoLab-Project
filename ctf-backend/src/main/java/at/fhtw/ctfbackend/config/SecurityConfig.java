@@ -33,7 +33,7 @@ public class SecurityConfig {
             JwtUtil jwtUtil,
             UserService userService,
             RateLimitFilter rateLimitFilter,
-            @Value("${app.cors.allowed-origins:http://localhost:3000,http://127.0.0.1:3000,http://localhost:3002,http://inno1-bif3-p1-w25.cs.technikum-wien.at:3000}") List<String> allowedOrigins
+            @Value("${app.cors.allowed-origins:http://localhost:3000,http://127.0.0.1:3000,http://localhost:3002,http://inno1-bif3-p1-w25.cs.technikum-wien.at}") List<String> allowedOrigins
     ) {
         this.jwtUtil = jwtUtil;
         this.userService = userService;

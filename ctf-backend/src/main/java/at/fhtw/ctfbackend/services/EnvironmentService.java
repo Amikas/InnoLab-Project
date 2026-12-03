@@ -10,15 +10,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.net.ServerSocket;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,10 +28,10 @@ public class EnvironmentService {
     private final ChallengeRepository challengeRepo;
     private final UserService userService;
 
-    // Thread-safe port allocation tracking
-    private final Set<Integer> allocatedPorts = ConcurrentHashMap.newKeySet();
-    private static final int SSH_BASE = 30000;
-    private static final int PORT_RANGE = 1000;
+    private static final List<String> ACTIVE = List.of("STARTING", "RUNNING");
+    private static final int MAX_PER_USER = 2;
+    private static final int MAX_INSTANCES = 10;
+    private final Set<String> starting = new HashSet<>();
 
     public EnvironmentService(
             ChallengeInstanceRepository instanceRepo,
@@ -49,91 +44,29 @@ public class EnvironmentService {
         this.challengeRepo = challengeRepo;
         this.userService = userService;
 
-        // Initialize with existing allocated ports
-        loadAllocatedPorts();
     }
 
     public ChallengeInstanceEntity startEnvironment(String username, String challengeId) {
-        UserEntity user = userService.getRequiredUser(username);
-
-        // 1. Check if already has running instance
-        var existing = instanceRepo.findByUserAndChallengeIdAndStatus(
-                user, challengeId, "RUNNING"
-        );
-        if (!existing.isEmpty()) return existing.get(0);
-
-        // 2. Load challenge metadata
-        ChallengeEntity challenge = challengeRepo.findById(challengeId)
-                .orElseThrow(() -> new RuntimeException("Challenge not found: " + challengeId));
-
-        // 3. Generate dynamic flag
-        String realFlag = generateFlag(challengeId);
-        String flagHash = sha256(realFlag);
-
-        // 4. Allocate available SSH port (with retry logic)
-        int maxRetries = 3;
-        int sshPort = 0;
-
-        for (int attempt = 0; attempt < maxRetries; attempt++) {
-            try {
-                sshPort = allocatePort(SSH_BASE);
-                break; // Success
-            } catch (RuntimeException e) {
-                if (attempt == maxRetries - 1) {
-                    // Release any partially allocated ports
-                    if (sshPort != 0) releasePort(sshPort);
-                    throw new RuntimeException("Failed to allocate SSH port after " + maxRetries + " attempts", e);
-                }
-                // Wait before retry
-                try { Thread.sleep(100); } catch (InterruptedException ignored) {}
-            }
-        }
-
-        // 5. Create instance entry
-        String instanceId = UUID.randomUUID().toString();
-        String containerName = "ctf-" + instanceId;
-
-        ChallengeInstanceEntity inst = new ChallengeInstanceEntity();
-        inst.setInstanceId(instanceId);
-        inst.setUser(user);
-        inst.setUsername(user.getUsername());
-        inst.setChallengeId(challengeId);
-        inst.setContainerName(containerName);
-        inst.setFlagHash(flagHash);
-        inst.setCreatedAt(Instant.now());
-        inst.setExpiresAt(Instant.now().plusSeconds(3600)); // 1 hour
-        inst.setStatus("RUNNING");
-        inst.setSshPort(sshPort);
-
-        try {
-            instanceRepo.save(inst);
-
-            // Build on demand so an imported content revision gets its own image.
-            dockerService.buildAndRun(
-                    challengeId,
-                    challenge.getImageRevision(),
-                    containerName,
-                    realFlag,
-                    sshPort
-            );
-
-            return inst;
-
-        } catch (Exception e) {
-            try {
-                instanceRepo.delete(inst);
-            } catch (Exception dbEx) {
-                logger.error("CRITICAL: Failed to rollback DB record for instance: {} - {}", instanceId, dbEx.getMessage());
-            }
-            releasePort(sshPort);
-            throw new RuntimeException("Failed to start container", e);
-        }
+        return buildAndStartChallenge(username, challengeId);
     }
 
     public ChallengeInstanceEntity getInstance(String username, String instanceId) {
         return instanceRepo.findByInstanceId(instanceId)
                 .filter(inst -> username.equals(inst.getUsername()))
                 .orElse(null);
+    }
+
+    public record TerminalTarget(String instanceId, String containerName, String host, Instant expiresAt) {}
+
+    public TerminalTarget getTerminalTarget(String username, String instanceId) {
+        var instance = getInstance(username, instanceId);
+        if (instance == null || !"RUNNING".equals(instance.getStatus())
+                || instance.getExpiresAt() == null || !instance.getExpiresAt().isAfter(Instant.now())
+                || !("ctf-" + instanceId).equals(instance.getContainerName())) {
+            return null;
+        }
+        String host = dockerService.terminalAddress(instance.getContainerName());
+        return host.isBlank() ? null : new TerminalTarget(instanceId, instance.getContainerName(), host, instance.getExpiresAt());
     }
 
     public record StopResult(boolean accessible, boolean dockerStopped, 
@@ -151,83 +84,96 @@ public class EnvironmentService {
             return new StopResult(false, false, false, "Instance not found: " + instanceId);
         }
 
-        if ("RUNNING".equals(inst.getStatus()) && !removeInstance(inst, "STOPPED")) {
+        if ("STARTING".equals(inst.getStatus())) {
+            return new StopResult(true, false, false, "The environment is still starting. Please retry.");
+        }
+        if (ACTIVE.contains(inst.getStatus()) && !removeInstance(inst, "STOPPED")) {
             return new StopResult(true, false, false, "Container cleanup incomplete. Please retry.");
         }
 
         return new StopResult(true, true, true, null);
     }
-    // In EnvironmentService.java, add this method: 
-
     public ChallengeInstanceEntity buildAndStartChallenge(String username, String challengeId) {
         UserEntity user = userService.getRequiredUser(username);
-        // Check for existing instance
-        var existing = instanceRepo.findByUserAndChallengeIdAndStatus(
-                user, challengeId, "RUNNING"
-        );
-        if (!existing.isEmpty()) return existing.get(0);
-
-        // Load challenge metadata
         ChallengeEntity challenge = challengeRepo.findById(challengeId)
                 .orElseThrow(() -> new RuntimeException("Challenge not found: " + challengeId));
 
-        // Generate dynamic flag
         String realFlag = generateFlag(challengeId);
-        String flagHash = sha256(realFlag);
-
-        // Allocate SSH port
-        int sshPort;
-        try {
-            sshPort = allocatePort(SSH_BASE);
-        } catch (RuntimeException e) {
-            throw new EnvironmentStartException(
-                    "All environment slots are currently in use. Please stop an existing environment or try again in a few minutes.",
-                    "Port allocation failed: " + e.getMessage(),
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    e
-            );
-        }
-
-        // Create instance entry
         String instanceId = UUID.randomUUID().toString();
-        String containerName = "ctf-" + instanceId;
-
         ChallengeInstanceEntity inst = new ChallengeInstanceEntity();
         inst.setInstanceId(instanceId);
         inst.setUser(user);
         inst.setUsername(user.getUsername());
         inst.setChallengeId(challengeId);
-        inst.setContainerName(containerName);
-        inst.setFlagHash(flagHash);
+        inst.setContainerName("ctf-" + instanceId);
+        inst.setFlagHash(sha256(realFlag));
         inst.setCreatedAt(Instant.now());
         inst.setExpiresAt(Instant.now().plusSeconds(3600));
-        inst.setStatus("RUNNING");
-        inst.setSshPort(sshPort);
+        inst.setStatus("STARTING");
+
+        ChallengeInstanceEntity reserved = reserveInstance(inst);
+        if (reserved != inst) {
+            return reserved;
+        }
 
         try {
-            instanceRepo.save(inst);
-
-            // Build and run the challenge
             dockerService.buildAndRun(
                     challengeId,
                     challenge.getImageRevision(),
-                    containerName,
-                    realFlag,
-                    sshPort
+                    inst.getContainerName(),
+                    realFlag
             );
-
-            return inst;
+            return finishStart(inst);
 
         } catch (Exception e) {
-            logger.error("Failed to build and start challenge {} for user {}: {}", challengeId, username, e.getMessage(), e);
-            try {
-                instanceRepo.delete(inst);
-            } catch (Exception dbEx) {
-                logger.error("CRITICAL: Failed to rollback DB record for instance: {} - {}", instanceId, dbEx.getMessage());
+            synchronized (this) {
+                starting.remove(instanceId);
+                instanceRepo.findById(instanceId).ifPresent(row -> {
+                    row.setExpiresAt(Instant.now());
+                    instanceRepo.save(row);
+                });
+                cleanupInstance(instanceId);
             }
-            releasePort(sshPort);
             throw toUserFriendly(e);
         }
+    }
+
+    private synchronized ChallengeInstanceEntity finishStart(ChallengeInstanceEntity inst) {
+        var current = instanceRepo.findById(inst.getInstanceId()).orElseThrow();
+        if (!current.getExpiresAt().isAfter(Instant.now())) {
+            throw new IllegalStateException("Instance expired during startup");
+        }
+        current.setExpiresAt(Instant.now().plusSeconds(3600));
+        current.setStatus("RUNNING");
+        ChallengeInstanceEntity saved = instanceRepo.save(current);
+        starting.remove(inst.getInstanceId());
+        return saved;
+    }
+
+    // Both entry points reserve in the singleton backend before doing work in Docker.
+    private synchronized ChallengeInstanceEntity reserveInstance(ChallengeInstanceEntity inst) {
+        List<ChallengeInstanceEntity> active = instanceRepo.findByStatusIn(ACTIVE);
+        List<ChallengeInstanceEntity> owned = active.stream()
+                .filter(row -> inst.getUsername().equals(row.getUsername()))
+                .toList();
+        for (var existing : owned) {
+            if (inst.getChallengeId().equals(existing.getChallengeId())
+                    && "RUNNING".equals(existing.getStatus()) && existing.getSshPort() == null
+                    && existing.getExpiresAt() != null && existing.getExpiresAt().isAfter(Instant.now())) {
+                return existing;
+            }
+            if (inst.getChallengeId().equals(existing.getChallengeId())) {
+                throw new EnvironmentStartException("Stop the existing environment or wait for cleanup before retrying.",
+                        "Instance already reserved", HttpStatus.CONFLICT, null);
+            }
+        }
+        if (owned.size() >= MAX_PER_USER || active.size() >= MAX_INSTANCES) {
+            throw new EnvironmentStartException("No environment slot is available. Stop an instance or try again shortly.",
+                    "Instance quota reached", HttpStatus.SERVICE_UNAVAILABLE, null);
+        }
+        instanceRepo.saveAndFlush(inst);
+        starting.add(inst.getInstanceId());
+        return inst;
     }
 
     /**
@@ -266,71 +212,17 @@ public class EnvironmentService {
                 msg, HttpStatus.INTERNAL_SERVER_ERROR, e);
     }
 
-    // ===== PORT MANAGEMENT =====
-    private synchronized int allocatePort(int basePort) {
-        // Try multiple attempts with random offsets
-        List<Integer> triedPorts = new ArrayList<>();
-        Random random = new Random();
-
-        for (int attempt = 0; attempt < 50; attempt++) { // Try up to 50 ports
-            // Add some randomness to avoid predictable port allocation
-            int offset = random.nextInt(PORT_RANGE);
-            int port = basePort + offset;
-
-            // Skip if already tried
-            if (triedPorts.contains(port)) {
-                continue;
-            }
-
-            // Skip if already allocated in our tracking
-            if (allocatedPorts.contains(port)) {
-                triedPorts.add(port);
-                continue;
-            }
-
-            // Verify port is actually available
-            if (isPortAvailable(port)) {
-                allocatedPorts.add(port);
-                return port;
-            }
-
-            triedPorts.add(port);
+    public synchronized void cleanupInstance(String instanceId) {
+        if (starting.contains(instanceId)) {
+            return;
         }
-
-        // If we can't find a port in the randomized range, try sequentially
-        for (int offset = 0; offset < PORT_RANGE; offset++) {
-            int port = basePort + offset;
-
-            if (!allocatedPorts.contains(port) && isPortAvailable(port)) {
-                allocatedPorts.add(port);
-                return port;
-            }
-        }
-
-        throw new RuntimeException("No available ports in range " + basePort + "-" + (basePort + PORT_RANGE));
-    }
-
-    /**
-     * Release port back to available pool
-     */
-    public synchronized void releasePort(int port) {
-        allocatedPorts.remove(port);
-    }
-
-    /**
-     * Atomically stop container and release associated resources.
-     * Called by EnvironmentCleanupService to ensure ports are released after expiry.
-     */
-    public synchronized void cleanupAndReleasePort(String instanceId) {
         var instOpt = instanceRepo.findByInstanceId(instanceId);
         if (instOpt.isEmpty()) {
-            logger.error("cleanupAndReleasePort: Instance not found: {}", instanceId);
             return;
         }
 
         var inst = instOpt.get();
-        if (!"RUNNING".equals(inst.getStatus())) {
-            logger.info("cleanupAndReleasePort: Instance not running: {} status={}", instanceId, inst.getStatus());
+        if (!ACTIVE.contains(inst.getStatus())) {
             return;
         }
 
@@ -341,114 +233,36 @@ public class EnvironmentService {
         try {
             dockerService.stopContainer(inst.getContainerName());
         } catch (RuntimeException e) {
-            logger.warn("Could not remove container for instance {}; port remains reserved",
+            logger.warn("Could not remove container for instance {}; slot remains reserved",
                     inst.getInstanceId(), e);
             return false;
         }
         inst.setStatus(finalStatus);
         instanceRepo.save(inst);
-        if (inst.getSshPort() != null) {
-            releasePort(inst.getSshPort());
-        }
         return true;
     }
 
     /**
-     * Stop containers, release SSH ports, and delete instance rows belonging
+     * Stop containers and delete instance rows belonging
      * to a challenge that is being deleted. Best-effort on Docker: a failure
      * there is logged but must not block the challenge deletion.
      */
     @Transactional
-    public void releaseInstancesForChallenge(String challengeId) {
+    public synchronized void releaseInstancesForChallenge(String challengeId) {
         List<ChallengeInstanceEntity> instances = instanceRepo.findByChallengeId(challengeId);
         for (ChallengeInstanceEntity inst : instances) {
             if (inst.getContainerName() != null && !inst.getContainerName().isBlank()) {
-                try {
-                    dockerService.stopContainer(inst.getContainerName());
-                } catch (Exception e) {
-                    logger.error("releaseInstancesForChallenge: Failed to stop container {}: {}",
-                            inst.getContainerName(), e.getMessage());
+                if ("STARTING".equals(inst.getStatus()) || !removeInstance(inst, "EXPIRED")) {
+                    inst.setExpiresAt(Instant.now());
+                    instanceRepo.save(inst);
+                    continue;
                 }
-            }
-            if ("RUNNING".equals(inst.getStatus()) && inst.getSshPort() != null) {
-                releasePort(inst.getSshPort());
             }
             instanceRepo.delete(inst);
         }
         if (!instances.isEmpty()) {
             logger.info("Released {} instance(s) for deleted challenge {}", instances.size(), challengeId);
         }
-    }
-
-    /**
-     * Check if port is available by checking Docker and system usage
-     */
-    private boolean isPortAvailable(int port) {
-        // 1. First check if Docker is already using this port
-        if (isPortUsedByDocker(port)) {
-            return false;
-        }
-
-        // 2. Then check if system can bind to this port
-        try (ServerSocket socket = new ServerSocket(port)) {
-            socket.setReuseAddress(true);
-            return true;
-        } catch (IOException e) {
-            return false;
-        }
-    }
-
-    /**
-     * Check if Docker is already using this port on the host (running or stopped containers)
-     */
-    private boolean isPortUsedByDocker(int port) {
-        try {
-            // Check both running and stopped containers
-            ProcessBuilder pb = new ProcessBuilder(
-                    "docker", "ps", "-a",
-                    "--format", "{{.Ports}}"
-            );
-
-            Process process = pb.start();
-            BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(process.getInputStream())
-            );
-
-            String line;
-            while ((line = reader.readLine()) != null) {
-                // Handle multiple port format patterns Docker can produce:
-                // 0.0.0.0:30001->22/tcp, :::30001->22/tcp, 30001/tcp, 0.0.0.0:30001
-                if (line.contains(":" + port + "->") ||
-                    line.contains(":" + port + "/") ||
-                    line.matches("^" + port + "/.*") ||
-                    line.matches(".*:?" + port + "$")) {
-                    return true; // Port is already mapped by Docker
-                }
-            }
-
-            process.waitFor();
-            return false;
-
-        } catch (Exception e) {
-            // If we can't check Docker, assume port might be in use
-            logger.warn("Warning: Could not check Docker port usage: {}", e.getMessage());
-            return true; // Be conservative
-        }
-    }
-    /**
-     * Load currently allocated ports from database on startup
-     */
-    private void loadAllocatedPorts() {
-        List<ChallengeInstanceEntity> runningInstances =
-                instanceRepo.findAll().stream()
-                        .filter(inst -> "RUNNING".equals(inst.getStatus()))
-                        .toList();
-
-        for (ChallengeInstanceEntity inst : runningInstances) {
-            allocatedPorts.add(inst.getSshPort());
-        }
-
-        logger.info("Loaded {} allocated ports from database", allocatedPorts.size());
     }
 
     // ===== UTILITY METHODS =====

@@ -229,6 +229,7 @@
     "hideTerminal": "Hide Terminal",
     "openTerminal": "Open Terminal",
     "stopEnv": "Stop Environment",
+    "environmentReady": "Environment ready!",
     "stopping": "Stopping...",
     "status": "Status:",
     "sshAccess": "SSH Access",

@@ -10,7 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -38,7 +37,6 @@ public class FlagController {
     }
 
     @PostMapping("/submit")
-    @Transactional //  Add this annotation
     public ResponseEntity<Map<String, Object>> submitFlag(
         Authentication auth,
         @RequestBody SubmitFlagRequestDto request
@@ -47,45 +45,25 @@ public class FlagController {
         String challengeId = request.getChallengeId();
         String submittedFlag = request.getFlag();
 
-        logger.debug("Got into controller!");
+        if (flagService.hasUserSolvedChallenge(username, challengeId)) {
+            return alreadySolved();
+        }
 
-        // NEW: validate using dynamic instance flag
-        boolean valid = flagService.validateFlag(
+        if (!flagService.validateFlag(
             username,
             challengeId,
             submittedFlag
-        );
-
-        if (!valid) {
+        )) {
+            if (flagService.hasUserSolvedChallenge(username, challengeId)) {
+                return alreadySolved();
+            }
             return ResponseEntity.badRequest().body(
                 Map.of("message", "Incorrect flag.", "status", "error")
             );
         }
 
-        // NEW: Check if user already solved this challenge
-        boolean alreadySolved = flagService.hasUserSolvedChallenge(
-            username,
-            challengeId
-        );
-
-        if (alreadySolved) {
-            return ResponseEntity.badRequest().body(
-                Map.of(
-                    "message",
-                    "Flag already submitted.",
-                    "status",
-                    "warning"
-                )
-            );
-        }
-
-        // NEW: record that user solved the challenge
-        boolean isNewSolve = flagService.recordSolve(username, challengeId);
-
-        if (!isNewSolve) {
-            return ResponseEntity.badRequest().body(
-                Map.of("message", "Failed to record solve.", "status", "error")
-            );
+        if (!flagService.recordSolve(username, challengeId)) {
+            return alreadySolved();
         }
 
         // Auto-cleanup dynamic challenge container after successful solve
@@ -97,7 +75,7 @@ public class FlagController {
             );
             if (!instances.isEmpty()) {
                 String instanceId = instances.get(0).getInstanceId();
-                envService.cleanupAndReleasePort(instanceId);
+                envService.cleanupInstance(instanceId);
                 logger.info(
                     "Auto-cleaned environment after solve: {}",
                     instanceId
@@ -121,5 +99,10 @@ public class FlagController {
         response.put("pointsEarned", pointsEarned);
 
         return ResponseEntity.ok(response);
+    }
+
+    private ResponseEntity<Map<String, Object>> alreadySolved() {
+        return ResponseEntity.badRequest().body(
+                Map.of("message", "Flag already submitted.", "status", "warning"));
     }
 }

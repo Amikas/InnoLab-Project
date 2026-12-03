@@ -7,6 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.List;
 
 @Service
 public class EnvironmentCleanupService {
@@ -27,9 +28,9 @@ public class EnvironmentCleanupService {
     public void cleanupExpired() {
         Instant now = Instant.now();
 
-        for (var inst : instanceRepo.findByStatusAndExpiresAtLessThanEqual("RUNNING", now)) {
+        for (var inst : instanceRepo.findByStatusInAndExpiresAtLessThanEqual(List.of("RUNNING", "STARTING"), now)) {
             try {
-                envService.cleanupAndReleasePort(inst.getInstanceId());
+                envService.cleanupInstance(inst.getInstanceId());
             } catch (RuntimeException e) {
                 logger.warn("Could not clean instance {}; will retry", inst.getInstanceId(), e);
             }

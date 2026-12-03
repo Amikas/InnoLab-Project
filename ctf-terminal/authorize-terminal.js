@@ -1,4 +1,6 @@
-async function authorizeTerminal(request, backendUrl, useDockerDns, signal, fetchInstance = fetch) {
+const { isIPv4 } = require('node:net');
+
+async function authorizeTerminal(request, backendUrl, signal, fetchInstance = fetch) {
     const cookie = request.headers.cookie;
     const origin = request.headers.origin;
     const instanceId = new URL(request.url, 'http://localhost').searchParams.get('instanceId');
@@ -7,7 +9,7 @@ async function authorizeTerminal(request, backendUrl, useDockerDns, signal, fetc
     }
 
     // The backend checks the session, instance ownership, and configured CORS origins.
-    const response = await fetchInstance(new URL(`/api/environment/instance/${instanceId}`, backendUrl), {
+    const response = await fetchInstance(new URL(`/api/environment/instance/${instanceId}/terminal`, backendUrl), {
         headers: { Cookie: cookie, Origin: origin },
         redirect: 'error',
         signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
@@ -18,17 +20,17 @@ async function authorizeTerminal(request, backendUrl, useDockerDns, signal, fetc
 
     const instance = await response.json();
     const expiresAt = Date.parse(instance.expiresAt);
-    if (instance.instanceId !== instanceId || instance.status !== 'RUNNING' ||
+    if (instance.instanceId !== instanceId ||
         !(expiresAt > Date.now()) || instance.containerName !== `ctf-${instanceId}` ||
-        !Number.isInteger(instance.sshPort) || instance.sshPort < 30000 || instance.sshPort > 31999) {
+        !(instance.host === instance.containerName || isIPv4(instance.host))) {
         return null;
     }
 
     return {
         instanceId,
         containerName: instance.containerName,
-        sshHost: useDockerDns ? instance.containerName : '127.0.0.1',
-        sshPortNum: useDockerDns ? 22 : instance.sshPort,
+        sshHost: instance.host,
+        sshPortNum: 22,
         expiresAt,
     };
 }

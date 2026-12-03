@@ -51,9 +51,6 @@ const logger = pino({
     timestamp: pino.stdTimeFunctions.isoTime,
 });
 
-// When running inside Docker, connect via container name on port 22.
-// When running natively on host, connect via 127.0.0.1:<mapped-port>.
-const USE_DOCKER_DNS = process.env.USE_DOCKER_DNS === 'true';
 const BACKEND_URL = new URL(process.env.TERMINAL_BACKEND_URL || 'http://127.0.0.1:8080');
 
 const server = http.createServer((req, res) => {
@@ -196,7 +193,7 @@ wss.on("connection", async (ws, req) => {
 
     let target;
     try {
-        target = await authorizeTerminal(req, BACKEND_URL, USE_DOCKER_DNS, abort.signal);
+        target = await authorizeTerminal(req, BACKEND_URL, abort.signal);
         if (abort.signal.aborted) return;
         if (!target) {
             ws.close(1008, 'Terminal access denied');

@@ -5,14 +5,13 @@ import at.fhtw.ctfbackend.entity.UserEntity;
 import at.fhtw.ctfbackend.repository.ChallengeInstanceRepository;
 import at.fhtw.ctfbackend.entity.ChallengeInstanceEntity;
 import at.fhtw.ctfbackend.repository.ChallengeRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import at.fhtw.ctfbackend.logging.LogSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class FlagService {
@@ -109,45 +108,21 @@ public class FlagService {
         String storedFlag = challenge.getFlag();
         return storedFlag != null && !storedFlag.isBlank() && storedFlag.equals(submittedFlag);
     }
-    private final Map<String, Set<String>> solvedByUser = new ConcurrentHashMap<>();
-
     public boolean recordSolve(String username, String challengeId) {
+        ChallengeEntity challenge = challengeRepo.findById(challengeId)
+                .orElseThrow(() -> new IllegalArgumentException("Challenge not found"));
+        int basePoints = challenge.getPoints() != null ? challenge.getPoints() : 0;
+        int penaltyPercent = hintService.calculatePenaltyPercent(username, challengeId);
+        int pointsEarned = (int) ((long) basePoints * (100 - penaltyPercent) / 100);
         try {
-            Set<String> solved = solvedByUser.computeIfAbsent(username,
-                    __ -> ConcurrentHashMap.newKeySet());
-            boolean isNewSolve = solved.add(challengeId);
-
-            if (isNewSolve) {
-                ChallengeEntity challenge = challengeRepo.findById(challengeId)
-                        .orElseThrow(() -> new RuntimeException("Challenge not found: " + challengeId));
-                
-                int basePoints = challenge.getPoints() != null ? challenge.getPoints() : 0;
-                int penaltyPercent = hintService.calculatePenaltyPercent(username, challengeId);
-                int pointsEarned = basePoints * (100 - penaltyPercent) / 100;
-                
-                boolean dbSuccess = solveService.recordSolve(username, challengeId, pointsEarned);
-                
-                if (dbSuccess) {
-                    logger.info(" Solve recorded for user: {}, challenge: {}", username, challengeId);
-                } else {
-                    logger.error(" Failed to record solve in database");
-                    solved.remove(challengeId);
-                    isNewSolve = false;
-                }
-            } else {
-                logger.info("User already solved this challenge, skipping database record");
+            return solveService.recordSolve(username, challengeId, pointsEarned);
+        } catch (DataIntegrityViolationException e) {
+            // The write transaction has rolled back before checking for the winning insert.
+            if (solveService.hasUserSolvedChallenge(username, challengeId)) {
+                return false;
             }
-
-            return isNewSolve;
-        } catch (Exception e) {
-            logger.error("Error recording solve: {}", e.getMessage(), e);
-            return false;
+            throw e;
         }
-    }
-
-    public Set<String> getSolvedChallenges(String username) {
-        Set<String> solved = solvedByUser.getOrDefault(username, Collections.emptySet());
-        return Collections.unmodifiableSet(solved);
     }
 
 

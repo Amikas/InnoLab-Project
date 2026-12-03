@@ -52,31 +52,13 @@ public class SolveService {
     ) {
         UserEntity user = userService.getRequiredUser(username);
 
-        try {
-            // Check if user already solved this challenge
-            Optional<Solve> existingSolve =
-                solveRepository.findByUserAndChallengeId(user, challengeId);
-
-            if (existingSolve.isPresent()) {
-                return false; // User already solved this challenge
-            }
-
-            // Get the challenge entity
-            ChallengeEntity challenge = challengeRepository
-                .findById(challengeId)
-                .orElseThrow(() ->
-                    new RuntimeException("Challenge not found: " + challengeId)
-                );
-
-            // Create and save the new solve record
-            Solve solve = new Solve(user, challenge, pointsEarned);
-            solveRepository.saveAndFlush(solve);
-
-            return true; // This is a new solve
-        } catch (Exception e) {
-            logger.error("Error recording solve for user {} - challenge {}: {}", username, challengeId, e.getMessage());
+        if (solveRepository.findByUsernameAndChallengeId(user.getUsername(), challengeId).isPresent()) {
             return false;
         }
+        ChallengeEntity challenge = challengeRepository.findById(challengeId)
+                .orElseThrow(() -> new IllegalArgumentException("Challenge not found"));
+        solveRepository.saveAndFlush(new Solve(user, challenge, pointsEarned));
+        return true;
     }
 
     /**
@@ -115,7 +97,7 @@ public class SolveService {
     public boolean hasUserSolvedChallenge(String username, String challengeId) {
         UserEntity user = userService.getRequiredUser(username);
         return solveRepository
-            .findByUserAndChallengeId(user, challengeId)
+            .findByUsernameAndChallengeId(user.getUsername(), challengeId)
             .isPresent();
     }
 

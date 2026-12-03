@@ -2,6 +2,8 @@ package at.fhtw.ctfbackend.services;
 
 import at.fhtw.ctfbackend.controller.EnvironmentStartException;
 import at.fhtw.ctfbackend.entity.ChallengeInstanceEntity;
+import at.fhtw.ctfbackend.entity.ChallengeEntity;
+import at.fhtw.ctfbackend.entity.UserEntity;
 import org.springframework.http.HttpStatus;
 import at.fhtw.ctfbackend.repository.ChallengeInstanceRepository;
 import at.fhtw.ctfbackend.repository.ChallengeRepository;
@@ -99,15 +101,30 @@ class EnvironmentServiceAuthorizationTest {
         doThrow(new IllegalStateException("Docker unavailable")).doNothing()
                 .when(dockerService).stopContainer("ctf-abc12345");
 
-        environmentService.cleanupAndReleasePort("inst-1");
+        environmentService.cleanupInstance("inst-1");
 
         assertEquals("RUNNING", inst.getStatus());
         verify(instanceRepo, never()).save(inst);
 
-        environmentService.cleanupAndReleasePort("inst-1");
+        environmentService.cleanupInstance("inst-1");
 
         assertEquals("EXPIRED", inst.getStatus());
         verify(instanceRepo).save(inst);
+    }
+
+    @Test
+    void pendingAndRunningInstancesBothCountTowardsPlayerQuota() {
+        var running = ownedInstance();
+        running.setChallengeId("first");
+        var pending = ownedInstance();
+        pending.setChallengeId("second");
+        pending.setStatus("STARTING");
+        when(instanceRepo.findByStatusIn(List.of("STARTING", "RUNNING"))).thenReturn(List.of(running, pending));
+        when(userService.getRequiredUser("userA")).thenReturn(UserEntity.builder().username("userA").build());
+        when(challengeRepo.findById("third")).thenReturn(Optional.of(ChallengeEntity.builder().id("third").build()));
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(EnvironmentStartException.class,
+                () -> environmentService.startEnvironment("userA", "third")).getStatus());
     }
 
     @Test

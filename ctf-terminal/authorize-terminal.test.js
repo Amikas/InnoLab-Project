@@ -13,9 +13,8 @@ const signal = new AbortController().signal;
 const instance = {
     instanceId,
     containerName: `ctf-${instanceId}`,
-    sshPort: 30002,
+    host: '172.20.0.2',
     expiresAt: '2099-01-01T00:00:00Z',
-    status: 'RUNNING',
 };
 
 function instanceResponse(body = instance, allowedOrigin = origin) {
@@ -24,7 +23,7 @@ function instanceResponse(body = instance, allowedOrigin = origin) {
 
 test('requires a browser origin and session before contacting the backend', async () => {
     for (const headers of [{ cookie: request.headers.cookie }, { origin }]) {
-        assert.equal(await authorizeTerminal({ ...request, headers }, backend, false, signal, () => {
+        assert.equal(await authorizeTerminal({ ...request, headers }, backend, signal, () => {
             assert.fail('backend should not be contacted');
         }), null);
     }
@@ -32,15 +31,16 @@ test('requires a browser origin and session before contacting the backend', asyn
 
 test('resolves both kinds of SSH target from the authorized instance', async () => {
     const fetchInstance = async (url, options) => {
-        assert.equal(url.href, `${backend}/api/environment/instance/${instanceId}`);
+        assert.equal(url.href, `${backend}/api/environment/instance/${instanceId}/terminal`);
         assert.deepEqual(options.headers, { Cookie: request.headers.cookie, Origin: origin });
         assert.equal(options.redirect, 'error');
         return instanceResponse();
     };
-    const native = await authorizeTerminal(request, backend, false, signal, fetchInstance);
-    assert.equal(native.sshHost, '127.0.0.1');
-    assert.equal(native.sshPortNum, instance.sshPort);
-    const compose = await authorizeTerminal(request, backend, true, signal, fetchInstance);
+    const native = await authorizeTerminal(request, backend, signal, fetchInstance);
+    assert.equal(native.sshHost, instance.host);
+    assert.equal(native.sshPortNum, 22);
+    const compose = await authorizeTerminal(request, backend, signal, async () =>
+        instanceResponse({ ...instance, host: instance.containerName }));
     assert.equal(compose.sshHost, instance.containerName);
     assert.equal(compose.sshPortNum, 22);
 });
@@ -49,12 +49,11 @@ test('rejects unauthorized, expired, inactive and mismatched instances', async (
     const denied = [
         new Response(null, { status: 404 }),
         instanceResponse(instance, 'http://localhost:3002'),
-        instanceResponse({ ...instance, status: 'STOPPED' }),
         instanceResponse({ ...instance, expiresAt: '2020-01-01T00:00:00Z' }),
         instanceResponse({ ...instance, containerName: 'ctf-legacy' }),
-        instanceResponse({ ...instance, sshPort: null }),
+        instanceResponse({ ...instance, host: 'not-the-instance' }),
     ];
     for (const response of denied) {
-        assert.equal(await authorizeTerminal(request, backend, false, signal, async () => response), null);
+        assert.equal(await authorizeTerminal(request, backend, signal, async () => response), null);
     }
 });

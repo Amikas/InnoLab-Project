@@ -5,6 +5,7 @@ import at.fhtw.ctfbackend.entity.ChallengeInstanceEntity;
 import at.fhtw.ctfbackend.services.EnvironmentService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -46,6 +47,20 @@ public class EnvironmentController {
         );
 
         return ResponseEntity.ok(response);
+    }
+
+    @ExceptionHandler(EnvironmentStartException.class)
+    public ResponseEntity<Map<String, String>> handleStartFailure(EnvironmentStartException error) {
+        return ResponseEntity.status(error.getStatus()).body(Map.of("error", error.getUserMessage()));
+    }
+
+    @GetMapping("/instance/{instanceId}/terminal")
+    public ResponseEntity<?> terminalTarget(Authentication auth, @PathVariable String instanceId) {
+        var target = envService.getTerminalTarget(auth.getName(), instanceId);
+        if (target == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(target);
     }
 
     // 2) Optional: Get instance status

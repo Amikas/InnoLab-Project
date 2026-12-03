@@ -15,7 +15,6 @@ import {
     Square,
     ExternalLink,
     Clock,
-    Wifi,
     Monitor,
     Code,
     BookOpen,
@@ -253,7 +252,7 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
 
             setResult({
                 status: "success",
-                message: `Environment ready! SSH Port: ${res.sshPort}`
+                message: t('challenges.environmentReady')
             });
         } catch (error: any) {
             console.error("Failed to build and start environment:", error);
@@ -440,15 +439,6 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
         easy: "text-green-500 bg-green-500/10",
         medium: "text-yellow-500 bg-yellow-500/10",
         hard: "text-red-500 bg-red-500/10",
-    };
-
-    const copyToClipboard = (text: string, label: string) => {
-        navigator.clipboard.writeText(text).then(() => {
-            setResult({
-                status: "success",
-                message: `${label} copied to clipboard!`
-            });
-        });
     };
 
     const hasDownload = hasDownloadableFiles(challenge);
@@ -670,29 +660,6 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                        {/* SSH Access */}
-                                        <div className="border rounded-lg p-3">
-                                            <div className="flex items-center justify-between mb-2">
-                                                <div className="flex items-center gap-2">
-                                                    <Wifi className="w-4 h-4 text-muted-foreground" />
-                                                    <span className="text-sm font-medium">{t('challenges.sshAccess')}</span>
-                                                </div>
-                                                <button
-                                                    onClick={() => copyToClipboard(`ssh user@localhost -p ${environment.sshPort}`, "SSH Command")}
-                                                    className="text-xs text-primary hover:underline"
-                                                >
-                                                    {t('challenges.copy')}
-                                                </button>
-                                            </div>
-                                            <code className="text-xs bg-muted p-2 rounded block font-mono">
-                                                ssh user@localhost -p {environment.sshPort}
-                                            </code>
-                                        </div>
-
-
-                                    </div>
-
                                     <div className="text-xs text-muted-foreground pt-2 border-t">
                                         {t('challenges.instanceId')} {environment.instanceId}
                                     </div>
@@ -886,8 +853,6 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
             {showTerminal && environment && environment.status === "RUNNING" && (
                 <KaliTerminal
                     instanceId={environment.instanceId}
-                    sshPort={environment.sshPort}
-                    containerName={environment.containerName || ""}
                     onClose={() => setShowTerminal(false)}
                 />
             )}

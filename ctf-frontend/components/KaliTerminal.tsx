@@ -8,11 +8,9 @@ import { X, Copy, Clipboard } from "lucide-react";
 import { toast } from "sonner";
 interface KaliTerminalProps {
     instanceId?: string;
-    sshPort?: number;
-    containerName?: string;
     onClose: () => void;
 }
-export default function KaliTerminal({ instanceId, sshPort, containerName, onClose }: KaliTerminalProps) {
+export default function KaliTerminal({ instanceId, onClose }: KaliTerminalProps) {
     const terminalRef = useRef<HTMLDivElement>(null);
     const wsRef = useRef<WebSocket | null>(null);
     const terminalInstanceRef = useRef<Terminal | null>(null);
@@ -108,8 +106,8 @@ export default function KaliTerminal({ instanceId, sshPort, containerName, onClo
         setContextMenu(null);
     }, [sendText]);
     useEffect(() => {
-        if (!sshPort || !instanceId || !terminalRef.current || isInitializedRef.current) {
-            if (!sshPort || !instanceId) {
+        if (!instanceId || !terminalRef.current || isInitializedRef.current) {
+            if (!instanceId) {
                 setConnectionStatus("missing_props");
             }
             return;
@@ -200,7 +198,7 @@ export default function KaliTerminal({ instanceId, sshPort, containerName, onClo
             console.error("Terminal init error:", error);
             setConnectionStatus("error");
         }
-    }, [instanceId, sshPort, containerName]);
+    }, [instanceId]);
     useEffect(() => {
         const handleResize = () => {
             try {
@@ -275,7 +273,7 @@ export default function KaliTerminal({ instanceId, sshPort, containerName, onClo
             default: return "Disconnected";
         }
     };
-    if (!sshPort || !instanceId) {
+    if (!instanceId) {
         return (
             <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
                 <div className="bg-card border border-border rounded-lg shadow-2xl w-full max-w-md p-6">

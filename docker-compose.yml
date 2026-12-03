@@ -1,9 +1,5 @@
 networks:
   application:
-  ctf-network:
-    driver: bridge
-    name: ctf-network
-    internal: true
 services:
   terminal:
     container_name: terminal
@@ -14,11 +10,9 @@ services:
       - "3001:3001"
     networks:
       - application
-      - ctf-network
     environment:
       - PORT=3001
       - TERMINAL_BIND_ADDRESS=${TERMINAL_BIND_ADDRESS:-0.0.0.0}
-      - USE_DOCKER_DNS=true
       - TERMINAL_BACKEND_URL=http://app:8080
       # SECURITY: required env (fail-fast on missing - see server.js).
       - CTF_SSH_PASSWORD=${CTF_SSH_PASSWORD:?CTF_SSH_PASSWORD must be set in .env}
@@ -49,6 +43,7 @@ services:
       - CHALLENGES_BASE_PATH=/app/challenges
       - DOCKER_HOST=unix:///var/run/docker.sock
       - TERMINAL_GATEWAY_URL=http://terminal:3001
+      - CTF_TERMINAL_CONTAINER=terminal
       - TERMINAL_WS_URL=ws://terminal:3001
       - CTF_SSH_PASSWORD=${CTF_SSH_PASSWORD:?CTF_SSH_PASSWORD must be set in .env}
     command: bash -c "java -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStorePassword=changeit -jar app.jar"

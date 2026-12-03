@@ -35,4 +35,7 @@ session and instance ownership (native default: `http://127.0.0.1:8080`).
 Set it to the internal backend address for containerized deployments.
 The backend's `APP_CORS_ALLOWED_ORIGINS` must include the exact browser origin.
 Existing challenge instances must be stopped and restarted after applying the
-per-instance SSH credential change.
+per-instance SSH credential and network changes. Each challenge uses its own
+internal Docker bridge and publishes no SSH port. Native Linux terminals reach
+the instance through the local Docker bridge; with Docker Desktop, use the
+Compose gateway on the same daemon (`CTF_TERMINAL_CONTAINER` set to its container name).

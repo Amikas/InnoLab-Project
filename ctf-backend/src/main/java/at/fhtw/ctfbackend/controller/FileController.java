@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
@@ -26,9 +27,10 @@ public class FileController {
 
     @GetMapping("/download/{filename:.+}")
     public ResponseEntity<Resource> downloadFile(@PathVariable String filename) throws IOException {
-        Path file = Paths.get(FILE_DIRECTORY).resolve(filename).normalize();
+        Path root = Paths.get(FILE_DIRECTORY);
+        Path file = root.resolve(filename).normalize();
 
-        if (!Files.exists(file)) {
+        if (!root.equals(file.getParent()) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             return ResponseEntity.notFound().build();
         }
 

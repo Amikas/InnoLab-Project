@@ -1,7 +1,5 @@
 package at.fhtw.ctfbackend.controller;
 
-import at.fhtw.ctfbackend.config.GlobalMockConfig;
-import at.fhtw.ctfbackend.config.TestSecurityConfig;
 import at.fhtw.ctfbackend.entity.ChallengeInstanceEntity;
 import at.fhtw.ctfbackend.entity.UserEntity;
 import at.fhtw.ctfbackend.security.JwtUtil;
@@ -11,13 +9,12 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.context.annotation.ComponentScan;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.FilterType;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.ActiveProfiles;
 
 import java.util.Optional;
 
@@ -29,14 +26,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(
-        controllers = EnvironmentController.class,
-        excludeFilters = @ComponentScan.Filter(
-                type = FilterType.ASSIGNABLE_TYPE,
-                classes = at.fhtw.ctfbackend.config.SecurityConfig.class
-        )
-)
-@Import({GlobalMockConfig.class, TestSecurityConfig.class})
+@SpringBootTest(properties = "JWT_SECRET=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
 class EnvironmentControllerAuthorizationTest {
 
     private static final String TEST_SECRET = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -44,10 +36,10 @@ class EnvironmentControllerAuthorizationTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private EnvironmentService environmentService;
 
-    @Autowired
+    @MockitoBean
     private UserService userService;
 
     private final JwtUtil jwtUtil = new JwtUtil(TEST_SECRET);

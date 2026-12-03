@@ -229,6 +229,7 @@
     "hideTerminal": "Terminal ausblenden",
     "openTerminal": "Terminal öffnen",
     "stopEnv": "Umgebung stoppen",
+    "environmentReady": "Umgebung ist bereit!",
     "stopping": "Wird gestoppt...",
     "status": "Status:",
     "sshAccess": "SSH-Zugang",

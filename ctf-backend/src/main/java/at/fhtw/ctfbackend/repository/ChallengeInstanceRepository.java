@@ -28,5 +28,7 @@ public interface ChallengeInstanceRepository extends JpaRepository<ChallengeInst
 
     List<ChallengeInstanceEntity> findByChallengeId(String challengeId);
 
-    List<ChallengeInstanceEntity> findByStatusAndExpiresAtLessThanEqual(String status, Instant expiresAt);
+    List<ChallengeInstanceEntity> findByStatusIn(List<String> statuses);
+
+    List<ChallengeInstanceEntity> findByStatusInAndExpiresAtLessThanEqual(List<String> statuses, Instant expiresAt);
 }
