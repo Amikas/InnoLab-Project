@@ -26,6 +26,16 @@ dedicated proxy profile, so your normal browser profile is untouched. Firefox
 and Chrome (including Chromium) are supported. Keep the wizard window open
 while testing; press Ctrl-C to stop the tunnel.
 
+If no session is running, the site shows a plain "test environment is not
+running" page that refreshes every 10 seconds: a page that resolves itself
+means a session was still starting, one that persists means an admin has to
+press **Start test environment**. The page is
+`deploy/nginx/staging-unavailable.html`, installed at
+`/var/www/html/staging-unavailable.html` on the host; the test Nginx site
+serves it via `error_page 502 503 504` for the frontend location only, so
+`/api/` keeps returning its real status codes. Nginx must be able to read the
+file — do not place it under `/opt/ctf-test`, which is not world-readable.
+
 ## Prepare the curated baseline
 
 Use an empty, isolated staging-only database and challenge directory to prepare
