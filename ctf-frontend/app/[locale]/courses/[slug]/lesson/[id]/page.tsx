@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils"
 import { getDictionary } from "@/lib/i18n/dictionaries"
 import { resolveLocale } from "@/lib/i18n/config"
 import { localizedAlternates } from "@/lib/i18n/metadata"
-import { pickLocalized } from "@/lib/i18n/content"
+import { pickLocalized, getLocalizedArray } from "@/lib/i18n/content"
 
 interface Props {
   params: Promise<{ locale: string; slug: string; id: string }>
@@ -131,7 +131,11 @@ export default async function LessonDetailPage({ params }: Props) {
   }, 0)
   
   // Extract headings for TOC
-  const headings = extractAllHeadings(lesson.content || '', lesson.detailedExplanation || '')
+  const localizedContent = pickLocalized(lesson.content, lesson.contentDe, locale)
+  const localizedExplanation = pickLocalized(lesson.detailedExplanation, lesson.detailedExplanationDe, locale)
+  const localizedIncidents = getLocalizedArray(lesson.realWorldIncidents, lesson.realWorldIncidentsDe, locale)
+  const localizedTakeaways = getLocalizedArray(lesson.keyTakeaways, lesson.keyTakeawaysDe, locale)
+  const headings = extractAllHeadings(localizedContent || '', localizedExplanation || '')
 
   return (
     <div className="min-h-screen bg-background">
@@ -144,21 +148,21 @@ export default async function LessonDetailPage({ params }: Props) {
             className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-4 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to {course.title}
+            Back to {pickLocalized(course.title, course.titleDe, locale)}
           </Link>
           
           {/* Breadcrumb */}
           <div className="flex items-center gap-2 text-sm text-muted-foreground mb-3">
-            <span>{course.title}</span>
+            <span>{pickLocalized(course.title, course.titleDe, locale)}</span>
             <span>/</span>
-            <span>{moduleContainingLesson?.title}</span>
+            <span>{moduleContainingLesson ? pickLocalized(moduleContainingLesson.title, moduleContainingLesson.titleDe, locale) : ''}</span>
           </div>
           
           {/* Title and meta row */}
           <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
             <div className="flex-1">
               <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-3">
-                {lesson.title}
+                {pickLocalized(lesson.title, lesson.titleDe, locale)}
               </h1>
               
               {/* Meta badges */}
@@ -216,36 +220,36 @@ export default async function LessonDetailPage({ params }: Props) {
           {/* Main content */}
           <main className="flex-1 min-w-0 lg:max-w-4xl">
             {/* Theory Section */}
-            {lesson.content && (
+            {localizedContent && (
               <section className="mb-8">
                 <div className="flex items-center gap-3 mb-4">
                   <h2 className="text-xl font-semibold text-foreground">Theory</h2>
                 </div>
                 <div className="bg-card rounded-lg border border-border p-6">
-                  <LessonContent content={sanitizeHtml(lesson.content)} />
+                  <LessonContent content={sanitizeHtml(localizedContent)} />
                 </div>
               </section>
             )}
             
             {/* Detailed Explanation Section */}
-            {lesson.detailedExplanation && (
+            {localizedExplanation && (
               <section className="mb-8">
                 <div className="flex items-center gap-3 mb-4">
                   <h2 className="text-xl font-semibold text-foreground">In-Depth Analysis</h2>
                 </div>
                 <div className="bg-card rounded-lg border border-border p-6">
-                  <LessonContent content={sanitizeHtml(lesson.detailedExplanation)} />
+                  <LessonContent content={sanitizeHtml(localizedExplanation)} />
                 </div>
               </section>
             )}
             
             {/* Real World Incidents */}
-            {lesson.realWorldIncidents && lesson.realWorldIncidents.length > 0 && (
+            {localizedIncidents.length > 0 && (
               <section className="mb-8">
                 <h2 className="text-xl font-semibold text-foreground mb-4">Real-World Incidents</h2>
                 <div className="bg-card rounded-lg border border-border p-6">
                   <ul className="space-y-2">
-                    {lesson.realWorldIncidents.map((incident, index) => (
+                    {localizedIncidents.map((incident, index) => (
                       <li key={index} className="text-muted-foreground text-sm">{incident}</li>
                     ))}
                   </ul>
@@ -325,14 +329,14 @@ export default async function LessonDetailPage({ params }: Props) {
               </section>
             )}
             
-            {lesson.keyTakeaways && lesson.keyTakeaways.length > 0 && (
+            {localizedTakeaways.length > 0 && (
               <section className="mb-8">
                 <div className="flex items-center gap-3 mb-4">
                   <h2 className="text-xl font-semibold text-foreground">Key Takeaways</h2>
                 </div>
                 <div className="bg-green-500/10 rounded-lg border border-green-500/20 p-6">
                   <ul className="space-y-3">
-                    {lesson.keyTakeaways.map((takeaway: string, i: number) => (
+                    {localizedTakeaways.map((takeaway: string, i: number) => (
                       <li key={i} className="flex items-start gap-3">
                         <CheckCircle className="w-5 h-5 text-green-500 shrink-0 mt-0.5" />
                         <span className="text-foreground">{takeaway}</span>

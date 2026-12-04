@@ -86,6 +86,29 @@ public class EnvironmentController {
         return ResponseEntity.ok(response);
     }
 
+    // 2a) The caller's running instance for a challenge (survives page reload).
+    @GetMapping("/active/{challengeId}")
+    public ResponseEntity<?> getActiveInstance(Authentication auth, @PathVariable String challengeId) {
+        var inst = envService.getActiveInstance(auth.getName(), challengeId);
+        if (inst == null) {
+            return ResponseEntity.noContent().build();
+        }
+
+        ChallengeInstanceResponse response = new ChallengeInstanceResponse(
+                inst.getInstanceId(),
+                inst.getUsername(),
+                inst.getChallengeId(),
+                inst.getContainerName(),
+                inst.getFlagHash(),
+                inst.getCreatedAt(),
+                inst.getExpiresAt(),
+                inst.getStatus(),
+                inst.getSshPort()
+        );
+
+        return ResponseEntity.ok(response);
+    }
+
     // 3) Optional: Stop environment
     @PostMapping("/stop/{instanceId}")
     public ResponseEntity<?> stopInstance(Authentication auth, @PathVariable String instanceId) {

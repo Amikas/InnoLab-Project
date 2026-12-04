@@ -50,16 +50,18 @@ const spring = { type: "spring" as const, stiffness: 320, damping: 24 }
 const softSpring = { type: "spring" as const, stiffness: 210, damping: 20 }
 
 function stepTarget(step: OnboardingStep, starter: StarterContent | null): string | null {
-  if (!starter) return null
   switch (step) {
     case "courses":
+      // Browsing courses never depends on starter content.
       return "/courses"
     case "lesson":
-      return `/courses/${starter.courseSlug}/lesson/${starter.lessonId}`
+      return starter
+        ? `/courses/${starter.courseSlug}/lesson/${starter.lessonId}`
+        : "/courses"
     case "challenge":
     case "hints":
     case "flag":
-      return `/challenges/${starter.challengeId}`
+      return starter ? `/challenges/${starter.challengeId}` : "/challenges"
     case "profile":
       return "/profile"
     default:

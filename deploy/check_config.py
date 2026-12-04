@@ -51,6 +51,8 @@ def validate(target, config):
     require(terminal["USE_DOCKER_DNS"] == "true"
             and terminal["TERMINAL_BIND_ADDRESS"] == "0.0.0.0",
             "Gateway must use Docker DNS and accept container-network traffic")
+    require(terminal.get("TERMINAL_BACKEND_URL") == "http://app:8080",
+            "Gateway must reach the backend over the Compose network")
     require(app["CTF_TERMINAL_CONTAINER"] == services["terminal"].get("container_name"),
             "Backend must attach the project terminal gateway to instance networks")
     require(terminal["CTF_SSH_PASSWORD"] == app["CTF_SSH_PASSWORD"],

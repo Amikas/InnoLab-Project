@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useLocalePath } from '@/lib/i18n/use-locale'
 import { useAuth } from '@/lib/hooks/use-auth'
 import { getAllChallenges } from '@/lib/api/challenges'
+import { getMySolves } from '@/lib/api/solves'
 import ChallengeList from '@/components/challenge-list'
 import type { Challenge } from '@/lib/types'
 import { Loader2, AlertCircle } from 'lucide-react'
@@ -31,8 +32,15 @@ export default function ChallengesPage() {
     if (auth.isAuthenticated) {
       setLoading(true)
       setError(null)
-      getAllChallenges()
-        .then(setChallenges)
+      Promise.all([getAllChallenges(), getMySolves()])
+        .then(([challenges, solves]) => {
+          const solvedIds = new Set(
+            solves.success ? (solves.data ?? []).map((solve) => solve.challengeId) : []
+          )
+          setChallenges(
+            challenges.map((challenge) => ({ ...challenge, solved: solvedIds.has(challenge.id) }))
+          )
+        })
         .catch((err) => setError(err.message))
         .finally(() => setLoading(false))
     }
@@ -62,7 +70,7 @@ export default function ChallengesPage() {
                 <h3 className="font-semibold text-destructive mb-1">Error Loading Challenges</h3>
                 <p className="text-sm text-destructive/90">{error}</p>
                 <p className="text-xs text-muted-foreground mt-2">
-                  Make sure the backend is running on port 8080.
+                  Please try again, or contact an administrator if the problem persists.
                 </p>
               </div>
             </div>

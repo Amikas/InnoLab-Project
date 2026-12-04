@@ -38,10 +38,10 @@ class RateLimitConfigTest {
     }
 
     @Test
-    void resolveBucket_SolvesCheckPath_ReturnsFlagBucket() {
-        Bucket bucket = rateLimitConfig.resolveBucket("user1", "/api/solves/check");
+    void resolveBucket_SolvesCheckPath_UsesGlobalBucket() {
+        Bucket bucket = rateLimitConfig.resolveBucket("user1", "/api/solves/check/rev-201");
         assertNotNull(bucket);
-        assertEquals(30, rateLimitConfig.getAvailableTokens(bucket));
+        assertEquals(100, rateLimitConfig.getAvailableTokens(bucket));
     }
 
     @Test

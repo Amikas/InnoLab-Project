@@ -39,7 +39,9 @@ public class RateLimitConfig {
     private String getBucketType(String path) {
         if (path.contains("/login")) {
             return "login";
-        } else if (path.contains("/flags") || path.contains("/solves/check")) {
+        } else if (path.contains("/flags")) {
+            // Only flag submissions share this bucket. Reads such as
+            // /api/solves/check must not consume a submitter's budget.
             return "flag";
         } else {
             return "global";

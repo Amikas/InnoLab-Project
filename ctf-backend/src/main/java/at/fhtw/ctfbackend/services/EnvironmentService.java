@@ -60,6 +60,16 @@ public class EnvironmentService {
                 .orElse(null);
     }
 
+    /** The caller's live instance for a challenge, if one is still running. */
+    @Transactional(readOnly = true)
+    public ChallengeInstanceEntity getActiveInstance(String username, String challengeId) {
+        return instanceRepo.findByUsernameAndChallengeIdAndStatus(username, challengeId, "RUNNING")
+                .stream()
+                .filter(inst -> inst.getExpiresAt() != null && inst.getExpiresAt().isAfter(Instant.now()))
+                .findFirst()
+                .orElse(null);
+    }
+
     public record TerminalTarget(String instanceId, String containerName, String host, Instant expiresAt) {}
 
     public TerminalTarget getTerminalTarget(String username, String instanceId) {
@@ -101,6 +111,16 @@ public class EnvironmentService {
         UserEntity user = userService.getRequiredUser(username);
         ChallengeEntity challenge = challengeRepo.findById(challengeId)
                 .orElseThrow(() -> new RuntimeException("Challenge not found: " + challengeId));
+
+        if (!challenge.isRequiresInstance()) {
+            // Static challenges have no container; starting one would waste a
+            // global instance slot and then never be solvable through the
+            // terminal.
+            throw new EnvironmentStartException(
+                    "This challenge does not need a dedicated environment.",
+                    "Challenge does not require an instance",
+                    HttpStatus.BAD_REQUEST, null);
+        }
 
         String realFlag = generateFlag(challengeId);
         String instanceId = UUID.randomUUID().toString();

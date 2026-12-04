@@ -30,6 +30,11 @@ export async function getChallenge(id: string): Promise<Challenge> {
     throw error;
   }
 }
+
+/** Admin-only view that includes hint text and storage metadata. */
+export async function getAdminChallenge(id: string): Promise<Challenge> {
+  return apiClient.get<Challenge>(`/api/challenges/admin/${id}`);
+}
 export interface ChallengeLesson {
   lessonId: number;
   lessonTitle: string;
@@ -83,7 +88,7 @@ export async function createChallenge(
     formData.append("difficulty", challengeData.difficulty);
     formData.append("points", challengeData.points.toString());
     if (challengeData.flag) formData.append("flag", challengeData.flag);
-    if (challengeData.file) formData.append("file", challengeData.file);
+    if (challengeData.file) formData.append("downloadFile", challengeData.file);
 
     // Append instance fields if provided
     if (challengeData.dockerImageName) {
@@ -127,7 +132,7 @@ export async function updateChallenge(
     if (challengeData.points)
       formData.append("points", challengeData.points.toString());
     if (challengeData.flag) formData.append("flag", challengeData.flag);
-    if (challengeData.file) formData.append("file", challengeData.file);
+    if (challengeData.file) formData.append("downloadFile", challengeData.file);
     if (challengeData.dockerImageName)
       formData.append("dockerImageName", challengeData.dockerImageName);
     if (challengeData.requiresInstance !== undefined) {

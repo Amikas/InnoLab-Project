@@ -23,6 +23,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -57,6 +58,28 @@ class EnvironmentServiceAuthorizationTest {
         environmentService = new EnvironmentService(instanceRepo, dockerService, challengeRepo, userService,
                 new DeploymentProperties("ctf-network", "ctf-", 30000, "0.0.0.0"));
         lenient().when(instanceRepo.findAll()).thenReturn(List.of());
+    }
+
+    @Test
+    void getActiveInstance_returnsOnlyTheCallersLiveInstance() {
+        var live = ownedInstance();
+        live.setChallengeId("challenge");
+        live.setExpiresAt(java.time.Instant.now().plusSeconds(600));
+        when(instanceRepo.findByUsernameAndChallengeIdAndStatus("userA", "challenge", "RUNNING"))
+                .thenReturn(List.of(live));
+
+        assertSame(live, environmentService.getActiveInstance("userA", "challenge"));
+    }
+
+    @Test
+    void getActiveInstance_ignoresAnExpiredRow() {
+        var expired = ownedInstance();
+        expired.setChallengeId("challenge");
+        expired.setExpiresAt(java.time.Instant.now().minusSeconds(60));
+        when(instanceRepo.findByUsernameAndChallengeIdAndStatus("userA", "challenge", "RUNNING"))
+                .thenReturn(List.of(expired));
+
+        assertNull(environmentService.getActiveInstance("userA", "challenge"));
     }
 
     @Test
@@ -115,6 +138,19 @@ class EnvironmentServiceAuthorizationTest {
     }
 
     @Test
+    void startEnvironment_staticChallengeIsRejectedWithoutDocker() {
+        when(userService.getRequiredUser("userA")).thenReturn(UserEntity.builder().username("userA").build());
+        when(challengeRepo.findById("static")).thenReturn(Optional.of(
+                ChallengeEntity.builder().id("static").requiresInstance(false).build()));
+
+        EnvironmentStartException ex = assertThrows(EnvironmentStartException.class,
+                () -> environmentService.startEnvironment("userA", "static"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        verifyNoInteractions(dockerService);
+    }
+
+    @Test
     void pendingAndRunningInstancesBothCountTowardsPlayerQuota() {
         var running = ownedInstance();
         running.setChallengeId("first");
@@ -123,7 +159,8 @@ class EnvironmentServiceAuthorizationTest {
         pending.setStatus("STARTING");
         when(instanceRepo.findByStatusIn(List.of("STARTING", "RUNNING"))).thenReturn(List.of(running, pending));
         when(userService.getRequiredUser("userA")).thenReturn(UserEntity.builder().username("userA").build());
-        when(challengeRepo.findById("third")).thenReturn(Optional.of(ChallengeEntity.builder().id("third").build()));
+        when(challengeRepo.findById("third")).thenReturn(Optional.of(
+                ChallengeEntity.builder().id("third").requiresInstance(true).build()));
 
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(EnvironmentStartException.class,
                 () -> environmentService.startEnvironment("userA", "third")).getStatus());

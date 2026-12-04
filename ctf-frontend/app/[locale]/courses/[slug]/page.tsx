@@ -64,6 +64,7 @@ function formatDuration(minutes: number | null): string {
 export default async function CourseDetailPage({ params }: Props) {
   const { locale: rawLocale, slug } = await params
   await requireAuth(rawLocale)
+  const locale = resolveLocale(rawLocale)
   const course = await getCourseBySlug(slug)
 
   if (!course) {
@@ -100,9 +101,9 @@ export default async function CourseDetailPage({ params }: Props) {
             </div>
           </div>
 
-          <h1 className="text-3xl font-bold mb-3">{course.title}</h1>
+          <h1 className="text-3xl font-bold mb-3">{pickLocalized(course.title, course.titleDe, locale)}</h1>
           {course.description && (
-            <p className="text-muted-foreground">{course.description}</p>
+            <p className="text-muted-foreground">{pickLocalized(course.description, course.descriptionDe, locale)}</p>
           )}
         </div>
 
@@ -111,44 +112,45 @@ export default async function CourseDetailPage({ params }: Props) {
             <div key={module.id} className="bg-card rounded-lg border border-border overflow-hidden">
               <div className="bg-muted/50 px-6 py-4 border-b border-border">
                 <h2 className="text-xl font-semibold">
-                  Module {moduleIndex + 1}: {module.title}
+                  Module {moduleIndex + 1}: {pickLocalized(module.title, module.titleDe, locale)}
                 </h2>
               </div>
               
               <div className="divide-y divide-border">
                 {module.lessons.map((lesson: Lesson, lessonIndex: number) => (
-                  <Link
+                  <div
                     key={lesson.id}
-                    href={`/courses/${slug}/lesson/${lesson.id}`}
-                    className="block px-6 py-4 flex items-center justify-between hover:bg-muted/30 transition-colors"
+                    className="px-6 py-4 flex items-center justify-between hover:bg-muted/30 transition-colors"
                   >
-                    <div className="flex items-center gap-4">
+                    <Link
+                      href={`/courses/${slug}/lesson/${lesson.id}`}
+                      className="flex flex-1 items-center gap-4"
+                    >
                       <div className="flex items-center justify-center w-8 h-8 rounded-full bg-primary/10 text-primary text-sm font-medium">
                         {lessonIndex + 1}
                       </div>
                       <div>
-                        <h3 className="font-medium">{lesson.title}</h3>
+                        <h3 className="font-medium">{pickLocalized(lesson.title, lesson.titleDe, locale)}</h3>
                         {lesson.content && (
                           <p className="text-sm text-muted-foreground line-clamp-1">
-                            {lesson.content.replace(/<[^>]*>/g, '').substring(0, 100)}...
+                            {pickLocalized(lesson.content, lesson.contentDe, locale).replace(/<[^>]*>/g, '').substring(0, 100)}...
                           </p>
                         )}
                       </div>
-                    </div>
-                    
+                    </Link>
+
                     {lesson.videoUrl && (
                       <a
                         href={lesson.videoUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors text-sm"
-                        onClick={(e) => e.stopPropagation()}
                       >
                         <Play className="w-4 h-4" />
                         Watch
                       </a>
                     )}
-                  </Link>
+                  </div>
                 ))}
               </div>
             </div>

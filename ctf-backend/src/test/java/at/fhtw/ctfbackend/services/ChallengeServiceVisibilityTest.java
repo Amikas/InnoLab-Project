@@ -45,4 +45,23 @@ class ChallengeServiceVisibilityTest {
             assertFalse(json.has("dockerFilesJson"));
         }
     }
+
+    @Test
+    void adminDetailIncludesTheStoredHints() {
+        var repo = mock(ChallengeRepository.class);
+        var challenge = ChallengeEntity.builder()
+                .id("example")
+                .hintsJson("[\"First hint\"]")
+                .hintsJsonDe("[\"Erster Hinweis\", \"Zweiter Hinweis\"]")
+                .build();
+        when(repo.findById("example")).thenReturn(Optional.of(challenge));
+        var service = new ChallengeService(repo, mock(ChallengeFileStorageService.class),
+                mock(SolveRepository.class), mock(HintRevealRepository.class),
+                mock(EnvironmentService.class), mock(UserRepository.class));
+
+        var dto = service.getChallengeForAdmin("example");
+
+        assertEquals(List.of("First hint"), List.of(dto.getHints()));
+        assertEquals(List.of("Erster Hinweis", "Zweiter Hinweis"), List.of(dto.getHintsDe()));
+    }
 }

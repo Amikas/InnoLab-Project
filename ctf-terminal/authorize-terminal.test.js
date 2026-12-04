@@ -45,12 +45,20 @@ test('resolves both kinds of SSH target from the authorized instance', async () 
     assert.equal(compose.sshPortNum, 22);
 });
 
+test('accepts project-prefixed container names', async () => {
+    const prefixedName = `ctf-test-${instanceId}`;
+    const target = await authorizeTerminal(request, backend, signal, async () =>
+        instanceResponse({ ...instance, containerName: prefixedName, host: prefixedName }));
+    assert.equal(target.containerName, prefixedName);
+});
+
 test('rejects unauthorized, expired, inactive and mismatched instances', async () => {
     const denied = [
         new Response(null, { status: 404 }),
         instanceResponse(instance, 'http://localhost:3002'),
         instanceResponse({ ...instance, expiresAt: '2020-01-01T00:00:00Z' }),
         instanceResponse({ ...instance, containerName: 'ctf-legacy' }),
+        instanceResponse({ ...instance, containerName: `${instanceId}-suffix` }),
         instanceResponse({ ...instance, host: 'not-the-instance' }),
     ];
     for (const response of denied) {

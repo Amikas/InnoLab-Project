@@ -62,12 +62,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error('Not authenticated')
       }
     } catch (error) {
-      // Best effort cleanup: clear stale/expired cookie on backend side.
-      // This prevents "cookie exists but session is invalid" loops.
-      try {
-        await apiClient.post('/api/logout', {})
-      } catch {
-        // Ignore cleanup failures to keep auth check resilient.
+      // Only clear the cookie when the session itself is invalid. A transient
+      // 5xx must not log out a user whose session is still valid.
+      const message = error instanceof Error ? error.message : '';
+      if (/401|403|authentication/i.test(message)) {
+        try {
+          await apiClient.post('/api/logout', {})
+        } catch {
+          // Ignore cleanup failures to keep auth check resilient.
+        }
       }
 
       setAuth({
