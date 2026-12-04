@@ -1,5 +1,6 @@
 package at.fhtw.ctfbackend.security;
 
+import at.fhtw.ctfbackend.config.AuthCookieProperties;
 import at.fhtw.ctfbackend.entity.UserEntity;
 import at.fhtw.ctfbackend.services.UserService;
 import jakarta.servlet.FilterChain;
@@ -49,7 +50,7 @@ class AdminAuthorizationTest {
     @BeforeEach
     void setUp() {
         jwtUtil = new JwtUtil(TEST_SECRET);
-        filter = new JwtAuthenticationFilter(jwtUtil, userService);
+        filter = new JwtAuthenticationFilter(jwtUtil, userService, new AuthCookieProperties("auth_token"));
         SecurityContextHolder.clearContext();
         lenient().when(request.getMethod()).thenReturn("GET");
     }

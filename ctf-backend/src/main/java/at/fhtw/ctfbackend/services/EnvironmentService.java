@@ -1,5 +1,6 @@
 package at.fhtw.ctfbackend.services;
 
+import at.fhtw.ctfbackend.config.DeploymentProperties;
 import at.fhtw.ctfbackend.controller.EnvironmentStartException;
 import at.fhtw.ctfbackend.entity.ChallengeEntity;
 import at.fhtw.ctfbackend.entity.ChallengeInstanceEntity;
@@ -27,6 +28,7 @@ public class EnvironmentService {
     private final ChallengeInstanceRepository instanceRepo;
     private final ChallengeRepository challengeRepo;
     private final UserService userService;
+    private final DeploymentProperties deploymentProperties;
 
     private static final List<String> ACTIVE = List.of("STARTING", "RUNNING");
     private static final int MAX_PER_USER = 2;
@@ -37,12 +39,14 @@ public class EnvironmentService {
             ChallengeInstanceRepository instanceRepo,
             DockerService dockerService,
             ChallengeRepository challengeRepo,
-            UserService userService) {
+            UserService userService,
+            DeploymentProperties deploymentProperties) {
 
         this.instanceRepo = instanceRepo;
         this.dockerService = dockerService;
         this.challengeRepo = challengeRepo;
         this.userService = userService;
+        this.deploymentProperties = deploymentProperties;
 
     }
 
@@ -62,7 +66,7 @@ public class EnvironmentService {
         var instance = getInstance(username, instanceId);
         if (instance == null || !"RUNNING".equals(instance.getStatus())
                 || instance.getExpiresAt() == null || !instance.getExpiresAt().isAfter(Instant.now())
-                || !("ctf-" + instanceId).equals(instance.getContainerName())) {
+                || !(deploymentProperties.getResourcePrefix() + instanceId).equals(instance.getContainerName())) {
             return null;
         }
         String host = dockerService.terminalAddress(instance.getContainerName());
@@ -105,7 +109,7 @@ public class EnvironmentService {
         inst.setUser(user);
         inst.setUsername(user.getUsername());
         inst.setChallengeId(challengeId);
-        inst.setContainerName("ctf-" + instanceId);
+        inst.setContainerName(deploymentProperties.getResourcePrefix() + instanceId);
         inst.setFlagHash(sha256(realFlag));
         inst.setCreatedAt(Instant.now());
         inst.setExpiresAt(Instant.now().plusSeconds(3600));

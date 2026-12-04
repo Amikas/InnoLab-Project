@@ -3,9 +3,16 @@ import type { NextRequest } from 'next/server'
 
 const LOCALES = ['en', 'de'] as const
 const LOCALE_COOKIE = 'NEXT_LOCALE'
+const DEFAULT_AUTH_COOKIE = 'auth_token'
 
 function isLocale(value: string | undefined): value is (typeof LOCALES)[number] {
   return value === 'en' || value === 'de'
+}
+
+// Read at request time so one image can serve live and test with different
+// cookie names. This requires the Node.js runtime below.
+function authCookieName(): string {
+  return process.env.AUTH_COOKIE_NAME || DEFAULT_AUTH_COOKIE
 }
 
 function preferredLocale(request: NextRequest): (typeof LOCALES)[number] {
@@ -42,7 +49,10 @@ export function middleware(request: NextRequest) {
   const segment = pathname.split('/')[1]
 
   if (isLocale(segment)) {
-    if (isProtectedCoursePath(pathname, segment) && !request.cookies.has('auth_token')) {
+    if (
+      isProtectedCoursePath(pathname, segment) &&
+      !request.cookies.has(authCookieName())
+    ) {
       return NextResponse.redirect(new URL(`/${segment}/login`, request.url))
     }
 
@@ -67,6 +77,9 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
+  // Middleware defaults to Edge, where process.env is fixed at build time.
+  // AUTH_COOKIE_NAME must be read at request time, so opt into Node.js.
+  runtime: 'nodejs',
   matcher: [
     '/((?!api|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\..*).*)',
   ],

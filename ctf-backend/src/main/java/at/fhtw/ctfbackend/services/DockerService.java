@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
+import at.fhtw.ctfbackend.config.DeploymentProperties;
 import at.fhtw.ctfbackend.logging.LogSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,9 +38,6 @@ public class DockerService {
     @Value("${CTF_TERMINAL_CONTAINER:}")
     private String terminalContainer;
 
-    @Value("${CTF_DOCKER_NETWORK_NAME:ctf-network}")
-    private String deploymentNetworkLabel;
-
     // Base path for challenges
     @Value("${challenges.base.path:./challenges}")
     private String challengesBasePath;
@@ -49,9 +47,12 @@ public class DockerService {
 
     // Add the ChallengeFileStorageService dependency
     private final ChallengeFileStorageService fileStorageService;
+    private final DeploymentProperties deploymentProperties;
 
-    public DockerService(ChallengeFileStorageService fileStorageService) {
+    public DockerService(ChallengeFileStorageService fileStorageService,
+                         DeploymentProperties deploymentProperties) {
         this.fileStorageService = fileStorageService;
+        this.deploymentProperties = deploymentProperties;
     }
 
     /**
@@ -167,8 +168,7 @@ public class DockerService {
         }
 
         // Build image
-        String imageTag = "ctf-" + challengeId.toLowerCase().replaceAll("[^a-z0-9-]", "")
-                + (imageRevision == null || imageRevision.isBlank() ? "" : "-" + imageRevision.replaceAll("[^a-zA-Z0-9]", ""));
+        String imageTag = resolveImageTag(challengeId, imageRevision);
         if (!imageExists(imageTag)) {
             logger.info(" Building image: {}", imageTag);
             buildImage(challengeId, imageTag);
@@ -181,6 +181,21 @@ public class DockerService {
         runContainer(containerName, imageTag, flag);
 
         return containerName;
+    }
+
+    /**
+     * Build the local image tag for a challenge revision.
+     *
+     * <p>Package-private so the naming contract can be tested without Docker.
+     * The configured resource prefix keeps live and test image caches apart on
+     * a shared host.
+     */
+    String resolveImageTag(String challengeId, String imageRevision) {
+        return deploymentProperties.getResourcePrefix()
+                + challengeId.toLowerCase().replaceAll("[^a-z0-9-]", "")
+                + (imageRevision == null || imageRevision.isBlank()
+                        ? ""
+                        : "-" + imageRevision.replaceAll("[^a-zA-Z0-9]", ""));
     }
 
     /**
@@ -263,7 +278,7 @@ public class DockerService {
                     "docker", "run", "-d",
                     "--name", containerName,
                     "--network", network,
-                    "--label", "ctf.challenge.network=" + deploymentNetworkLabel,
+                    "--label", "ctf.challenge.network=" + deploymentProperties.getNetworkName(),
                     "-e", "FLAG=" + flag
             ));
 

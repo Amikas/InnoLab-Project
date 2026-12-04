@@ -30,16 +30,19 @@ public class SecurityConfig {
     private final UserService userService;
     private final RateLimitFilter rateLimitFilter;
     private final List<String> allowedOrigins;
+    private final AuthCookieProperties authCookieProperties;
 
     public SecurityConfig(
             JwtUtil jwtUtil,
             UserService userService,
             RateLimitFilter rateLimitFilter,
+            AuthCookieProperties authCookieProperties,
             @Value("${app.cors.allowed-origins:http://localhost:3000,http://127.0.0.1:3000,http://localhost:3002,http://inno1-bif3-p1-w25.cs.technikum-wien.at}") List<String> allowedOrigins
     ) {
         this.jwtUtil = jwtUtil;
         this.userService = userService;
         this.rateLimitFilter = rateLimitFilter;
+        this.authCookieProperties = authCookieProperties;
         this.allowedOrigins = allowedOrigins;
     }
 
@@ -61,7 +64,7 @@ public class SecurityConfig {
 
     @Bean
     public JwtAuthenticationFilter jwtAuthenticationFilter() {
-        return new JwtAuthenticationFilter(jwtUtil, userService);
+        return new JwtAuthenticationFilter(jwtUtil, userService, authCookieProperties);
     }
 
     /**
