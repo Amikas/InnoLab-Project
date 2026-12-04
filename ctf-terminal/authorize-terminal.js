@@ -20,9 +20,18 @@ async function authorizeTerminal(request, backendUrl, signal, fetchInstance = fe
 
     const instance = await response.json();
     const expiresAt = Date.parse(instance.expiresAt);
+    const containerName = instance.containerName;
+    // The backend already authenticated ownership and derived the name from its
+    // configured resource prefix (ctf-, ctf-test-, …). Only require that the
+    // name is a safe single Docker segment ending in this instance id, instead
+    // of re-deriving a fixed "ctf-" prefix that breaks prefixed deployments.
+    const safeContainerName = typeof containerName === 'string' &&
+        /^[a-z0-9][a-z0-9_.-]{0,62}$/.test(containerName) &&
+        containerName.endsWith(`-${instanceId}`);
     if (instance.instanceId !== instanceId ||
-        !(expiresAt > Date.now()) || instance.containerName !== `ctf-${instanceId}` ||
-        !(instance.host === instance.containerName || isIPv4(instance.host))) {
+        !(expiresAt > Date.now()) ||
+        !safeContainerName ||
+        !(instance.host === containerName || isIPv4(instance.host))) {
         return null;
     }
 

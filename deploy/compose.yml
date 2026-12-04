@@ -104,6 +104,9 @@ services:
     environment:
       PORT: "3001"
       TERMINAL_BIND_ADDRESS: 0.0.0.0
+      # The gateway runs in its own container, so 127.0.0.1:8080 is not the
+      # backend there; without this every terminal authorization fails.
+      TERMINAL_BACKEND_URL: http://app:8080
       USE_DOCKER_DNS: "true"
       CTF_SSH_PASSWORD: ${CTF_SSH_PASSWORD:?Set a distinct challenge SSH password}
       LOG_LEVEL: info

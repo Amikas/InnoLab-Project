@@ -83,7 +83,7 @@ export async function createChallenge(
     formData.append("difficulty", challengeData.difficulty);
     formData.append("points", challengeData.points.toString());
     if (challengeData.flag) formData.append("flag", challengeData.flag);
-    if (challengeData.file) formData.append("file", challengeData.file);
+    if (challengeData.file) formData.append("downloadFile", challengeData.file);
 
     // Append instance fields if provided
     if (challengeData.dockerImageName) {
@@ -127,7 +127,7 @@ export async function updateChallenge(
     if (challengeData.points)
       formData.append("points", challengeData.points.toString());
     if (challengeData.flag) formData.append("flag", challengeData.flag);
-    if (challengeData.file) formData.append("file", challengeData.file);
+    if (challengeData.file) formData.append("downloadFile", challengeData.file);
     if (challengeData.dockerImageName)
       formData.append("dockerImageName", challengeData.dockerImageName);
     if (challengeData.requiresInstance !== undefined) {

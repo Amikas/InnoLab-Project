@@ -107,10 +107,19 @@ public class ChallengeService {
                                      MultipartFile[] dockerFiles,
                                      String[] hints, String[] hintsDe) throws IOException {
 
-        String challengeId = title.toLowerCase()
+        // Keep the generated id inside Docker's 63-character name limit; a long
+        // title must not produce a challenge that can never start an instance.
+        String slug = title.toLowerCase()
                 .replaceAll("[^a-z0-9]", "-")
                 .replaceAll("-+", "-")
-                .replaceAll("^-|-$", "") + "-" + System.currentTimeMillis();
+                .replaceAll("^-|-$", "");
+        if (slug.isEmpty()) {
+            slug = "challenge";
+        }
+        if (slug.length() > 40) {
+            slug = slug.substring(0, 40).replaceAll("-+$", "");
+        }
+        String challengeId = slug + "-" + System.currentTimeMillis();
 
         // Create challenge folder
         String challengeFolderPath = fileStorageService.createChallengeFolder(challengeId);
@@ -213,7 +222,7 @@ public class ChallengeService {
                                      String[] hints, String[] hintsDe) throws IOException {
 
         ChallengeEntity existingEntity = repo.findById(id)
-                .orElseThrow(() -> new RuntimeException("Challenge not found: " + id));
+                .orElseThrow(() -> new ChallengeNotFoundException(id));
 
         // Update basic fields
         if (title != null) existingEntity.setTitle(title);
@@ -244,6 +253,9 @@ public class ChallengeService {
                 filesMap.put(fileName, getFileType(fileName));
             }
             existingEntity.setDockerFilesJson(objectMapper.writeValueAsString(filesMap));
+            // New build inputs must invalidate the cached image tag, otherwise
+            // instance starts keep reusing the previous image.
+            existingEntity.setImageRevision(java.util.UUID.randomUUID().toString());
         }
 
         // Handle hints update
@@ -344,20 +356,24 @@ public class ChallengeService {
         // Challenges by category
         List<Object[]> categoryCounts = repo.countChallengesByCategory();
         List<Map<String, Object>> byCategory = categoryCounts.stream()
-                .map(result -> Map.of(
-                        "category", result[0],
-                        "count", result[1]
-                ))
+                .map(result -> {
+                    Map<String, Object> entry = new HashMap<>();
+                    entry.put("category", result[0] == null ? "uncategorised" : result[0]);
+                    entry.put("count", result[1]);
+                    return entry;
+                })
                 .collect(Collectors.toList());
         stats.put("challengesByCategory", byCategory);
 
         // Challenges by difficulty
         List<Object[]> difficultyCounts = repo.countChallengesByDifficulty();
         List<Map<String, Object>> byDifficulty = difficultyCounts.stream()
-                .map(result -> Map.of(
-                        "difficulty", result[0],
-                        "count", result[1]
-                ))
+                .map(result -> {
+                    Map<String, Object> entry = new HashMap<>();
+                    entry.put("difficulty", result[0] == null ? "unknown" : result[0]);
+                    entry.put("count", result[1]);
+                    return entry;
+                })
                 .collect(Collectors.toList());
         stats.put("challengesByDifficulty", byDifficulty);
 
@@ -387,7 +403,9 @@ public class ChallengeService {
 
         String downloadUrl = null;
         if (e.getDownloadFile() != null && e.getDownloadFile().length > 0) {
-            downloadUrl = "http://localhost:8080/api/challenges/" + e.getId() + "/download";
+            // Relative path: the browser must use the same origin the app is
+            // served from, not the backend's internal localhost address.
+            downloadUrl = "/api/challenges/" + e.getId() + "/download";
         }
 
         ChallengeDto challenge = new ChallengeDto(

@@ -102,6 +102,16 @@ public class EnvironmentService {
         ChallengeEntity challenge = challengeRepo.findById(challengeId)
                 .orElseThrow(() -> new RuntimeException("Challenge not found: " + challengeId));
 
+        if (!challenge.isRequiresInstance()) {
+            // Static challenges have no container; starting one would waste a
+            // global instance slot and then never be solvable through the
+            // terminal.
+            throw new EnvironmentStartException(
+                    "This challenge does not need a dedicated environment.",
+                    "Challenge does not require an instance",
+                    HttpStatus.BAD_REQUEST, null);
+        }
+
         String realFlag = generateFlag(challengeId);
         String instanceId = UUID.randomUUID().toString();
         ChallengeInstanceEntity inst = new ChallengeInstanceEntity();

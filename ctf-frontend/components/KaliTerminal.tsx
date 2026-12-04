@@ -146,9 +146,17 @@ export default function KaliTerminal({ instanceId, onClose }: KaliTerminalProps)
             const ws = new WebSocket(wsUrl);
             ws.binaryType = 'arraybuffer';
             wsRef.current = ws;
+            const sendResize = () => {
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ ctf: 'resize', cols: term.cols, rows: term.rows }));
+                }
+            };
+            term.onResize(sendResize);
             ws.onopen = () => {
                 setConnectionStatus("connected");
                 term.writeln("Connected!\r\n");
+                fitAddon.fit();
+                sendResize();
             };
             ws.onmessage = (event) => {
                 try {

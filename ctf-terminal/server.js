@@ -237,6 +237,8 @@ wss.on("connection", async (ws, req) => {
     logger.info({ instanceId, containerName }, 'SSH connected');
     logger.info({ instanceId }, 'Requesting shell');
 
+    let pendingResize = null;
+
     conn.shell({ term: 'xterm-256color' }, (err, stream) => {
         if (abort.signal.aborted) {
             conn.end();
@@ -252,11 +254,22 @@ wss.on("connection", async (ws, req) => {
 
         logger.info({ instanceId }, 'Shell created');
         shell = stream;
+        if (pendingResize) {
+            stream.setWindow(pendingResize.rows, pendingResize.cols, 0, 0);
+        }
 
         stream.on('data', (data) => {
             if (ws.readyState === WebSocket.OPEN) {
                 ws.send(data);
             }
+        });
+
+        stream.on('error', (err) => {
+            logger.warn({ instanceId, message: err.message }, 'SSH channel error');
+            if (ws.readyState === WebSocket.OPEN) {
+                ws.close(1011, 'SSH channel error');
+            }
+            conn.end();
         });
 
         stream.on('close', () => {
@@ -283,6 +296,27 @@ wss.on("connection", async (ws, req) => {
     });
 
     ws.on('message', (data) => {
+        const text = data.toString();
+        if (text.startsWith('{')) {
+            try {
+                const message = JSON.parse(text);
+                if (message && message.ctf === 'resize') {
+                    const cols = Number(message.cols);
+                    const rows = Number(message.rows);
+                    if (Number.isInteger(cols) && Number.isInteger(rows) &&
+                        cols > 0 && cols <= 1000 && rows > 0 && rows <= 1000) {
+                        if (shell && shell.setWindow) {
+                            shell.setWindow(rows, cols, 0, 0);
+                        } else {
+                            pendingResize = { cols, rows };
+                        }
+                        return;
+                    }
+                }
+            } catch {
+                // Not a control message: fall through and treat as input.
+            }
+        }
         if (shell && shell.writable) {
             shell.write(data);
         } else {

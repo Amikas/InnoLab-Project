@@ -266,12 +266,11 @@ public class DockerService {
         try {
             validateContainerName(containerName);
             String network = instanceNetwork(containerName);
-            if (terminalContainer.isBlank()) {
-                dockerCommand("network", "create", "--internal", network);
-            } else {
-                dockerCommand("network", "create", "--internal", "--opt",
-                        "com.docker.network.bridge.gateway_mode_ipv4=isolated", network);
-            }
+            // Always isolate the bridge gateway: challenge containers must not
+            // be able to reach host services (SSH, Nginx) through 172.x.0.1.
+            // Host-to-container traffic is unaffected.
+            dockerCommand("network", "create", "--internal", "--opt",
+                    "com.docker.network.bridge.gateway_mode_ipv4=isolated", network);
 
             // Build command
             List<String> command = new ArrayList<>(Arrays.asList(

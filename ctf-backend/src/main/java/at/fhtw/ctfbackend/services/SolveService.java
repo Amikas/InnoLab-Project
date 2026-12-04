@@ -306,7 +306,7 @@ public class SolveService {
         UserEntity user = userService.getRequiredUser(username);
         return solveRepository
             .findByUserAndChallengeId(user, challengeId)
-            .map(Solve::getPointsEarned)
+            .map(solve -> solve.getPointsEarned() == null ? 0 : solve.getPointsEarned())
             .orElse(0);
     }
 
@@ -361,7 +361,7 @@ public class SolveService {
 
         int totalPoints = userSolves
             .stream()
-            .mapToInt(SolveResponse::getPointsEarned)
+            .mapToInt(response -> response.getPointsEarned() == null ? 0 : response.getPointsEarned())
             .sum();
         stats.put("totalPoints", totalPoints);
 

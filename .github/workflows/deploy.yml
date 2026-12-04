@@ -118,7 +118,12 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          current_sha=$(cat "$DEPLOY_DIR/backend/RELEASE_SHA" 2>/dev/null || date -u +%Y%m%dT%H%M%SZ)
+          current_sha=$(cat "$DEPLOY_DIR/backend/RELEASE_SHA" 2>/dev/null || true)
+          # An empty/corrupt marker would make backup=/opt/ctf/releases/ and the
+          # rm below would delete every retained release. Never trust it.
+          if ! [[ "$current_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            current_sha="unknown-$(date -u +%Y%m%dT%H%M%SZ)"
+          fi
           backup="$DEPLOY_DIR/releases/$current_sha"
           rm -rf "$backup"
           mkdir -p "$backup"
@@ -128,9 +133,9 @@ jobs:
           if [ -f "$DEPLOY_DIR/backend/RELEASE_SHA" ]; then
             cp -a "$DEPLOY_DIR/backend/RELEASE_SHA" "$backup/RELEASE_SHA"
           fi
-          eval "$(sudo -n cat "$DEPLOY_DIR/ctf.env" | grep '^SPRING_DATASOURCE_PASSWORD=' || true)"
-          if [ -z "${SPRING_DATASOURCE_PASSWORD:-}" ]; then
-            echo "ERROR: SPRING_DATASOURCE_PASSWORD is missing from $DEPLOY_DIR/ctf.env"
+          SPRING_DATASOURCE_PASSWORD=$(sudo -n cat "$DEPLOY_DIR/ctf.env" | sed -n 's/^SPRING_DATASOURCE_PASSWORD=//p')
+          if ! [[ "$SPRING_DATASOURCE_PASSWORD" =~ ^[A-Za-z0-9]+$ ]]; then
+            echo "ERROR: SPRING_DATASOURCE_PASSWORD is missing or malformed in $DEPLOY_DIR/ctf.env"
             exit 1
           fi
           PGPASSWORD="$SPRING_DATASOURCE_PASSWORD" pg_dump \
