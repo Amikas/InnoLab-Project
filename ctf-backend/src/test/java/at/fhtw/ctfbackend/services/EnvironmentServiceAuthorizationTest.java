@@ -1,5 +1,6 @@
 package at.fhtw.ctfbackend.services;
 
+import at.fhtw.ctfbackend.config.DeploymentProperties;
 import at.fhtw.ctfbackend.controller.EnvironmentStartException;
 import at.fhtw.ctfbackend.entity.ChallengeInstanceEntity;
 import at.fhtw.ctfbackend.entity.ChallengeEntity;
@@ -53,7 +54,8 @@ class EnvironmentServiceAuthorizationTest {
 
     @BeforeEach
     void setUp() {
-        environmentService = new EnvironmentService(instanceRepo, dockerService, challengeRepo, userService);
+        environmentService = new EnvironmentService(instanceRepo, dockerService, challengeRepo, userService,
+                new DeploymentProperties("ctf-network", "ctf-", 30000, "0.0.0.0"));
         lenient().when(instanceRepo.findAll()).thenReturn(List.of());
     }
 

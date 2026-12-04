@@ -8,3 +8,8 @@ Dockerfile
 .next
 dist
 build
+coverage
+.env
+.env.*
+*.pem
+*.key

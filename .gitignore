@@ -30,3 +30,5 @@ opencode.json
 ctf-backend/logs/
 .dev/
 scripts/
+__pycache__/
+*.pyc
