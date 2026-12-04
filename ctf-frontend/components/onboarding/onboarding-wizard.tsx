@@ -264,15 +264,15 @@ export function OnboardingResume({ labels }: { labels: { title: string; body: st
   if (!auth.isAuthenticated || !state || state.allDone) return null
 
   return (
-    <div className="flex flex-col items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-6 py-4 sm:flex-row sm:justify-center sm:gap-4">
-      <PartyPopper className="h-5 w-5 text-primary" aria-hidden />
+    <div className="mx-auto flex w-[calc(100%-2rem)] max-w-3xl flex-col items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-6 py-4 sm:flex-row sm:justify-center sm:gap-4">
+      <PartyPopper className="h-5 w-5 shrink-0 text-primary" aria-hidden />
       <div className="text-center sm:text-left">
         <p className="font-semibold">{labels.title}</p>
         <p className="text-sm text-muted-foreground">{labels.body}</p>
       </div>
       <Link
         href="/onboarding"
-        className="rounded-lg bg-primary px-5 py-2 font-semibold text-primary-foreground transition-transform hover:scale-105"
+        className="shrink-0 rounded-lg bg-primary px-5 py-2 text-center font-semibold text-primary-foreground transition-transform hover:scale-105"
       >
         {labels.action}
       </Link>
