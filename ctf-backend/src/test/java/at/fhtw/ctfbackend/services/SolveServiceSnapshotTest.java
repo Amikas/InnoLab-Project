@@ -4,6 +4,7 @@ import at.fhtw.ctfbackend.dto.SolveResponse;
 import at.fhtw.ctfbackend.entity.Solve;
 import at.fhtw.ctfbackend.repository.ChallengeRepository;
 import at.fhtw.ctfbackend.repository.SolveRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -27,7 +29,8 @@ class SolveServiceSnapshotTest {
 
     @BeforeEach
     void setUp() {
-        solveService = new SolveService(solveRepository, challengeRepository, userService);
+        solveService = new SolveService(solveRepository, challengeRepository, userService,
+                mock(StringRedisTemplate.class), new ObjectMapper(), false);
     }
 
     @Test

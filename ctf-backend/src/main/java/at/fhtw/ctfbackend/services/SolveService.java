@@ -7,13 +7,20 @@ import at.fhtw.ctfbackend.entity.Solve;
 import at.fhtw.ctfbackend.entity.UserEntity;
 import at.fhtw.ctfbackend.repository.ChallengeRepository;
 import at.fhtw.ctfbackend.repository.SolveRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,18 +30,31 @@ public class SolveService {
     private final SolveRepository solveRepository;
     private final ChallengeRepository challengeRepository;
     private final UserService userService;
+    private final StringRedisTemplate redis;
+    private final ObjectMapper objectMapper;
+    private final boolean scoreboardCacheEnabled;
+    private static final String LEADERBOARD_KEY = "ctf:scoreboard:leaderboard:100:v1";
+    private static final Duration LEADERBOARD_TTL = Duration.ofSeconds(30);
+    private static final TypeReference<List<LeaderboardEntry>> LEADERBOARD_TYPE =
+        new TypeReference<>() {};
     private static final Logger logger = LoggerFactory.getLogger(
-        FlagService.class
+        SolveService.class
     );
 
     public SolveService(
         SolveRepository solveRepository,
         ChallengeRepository challengeRepository,
-        UserService userService
+        UserService userService,
+        StringRedisTemplate redis,
+        ObjectMapper objectMapper,
+        @Value("${app.scoreboard-cache.enabled:false}") boolean scoreboardCacheEnabled
     ) {
         this.solveRepository = solveRepository;
         this.challengeRepository = challengeRepository;
         this.userService = userService;
+        this.redis = redis;
+        this.objectMapper = objectMapper;
+        this.scoreboardCacheEnabled = scoreboardCacheEnabled;
     }
 
     /**
@@ -135,7 +155,50 @@ public class SolveService {
     }
 
     public List<LeaderboardEntry> getLeaderboard(int limit) {
-        return solveRepository.findLeaderboard(PageRequest.of(0, Math.clamp(limit, 1, 100)));
+        int clamped = Math.clamp(limit, 1, 100);
+        // Cache only the scoreboard's fixed-size request; arbitrary limits never
+        // create keys. Native runs leave the cache disabled.
+        if (!scoreboardCacheEnabled || clamped != 100) {
+            return solveRepository.findLeaderboard(PageRequest.of(0, clamped));
+        }
+
+        try {
+            String cached = redis.opsForValue().get(LEADERBOARD_KEY);
+            if (cached != null) {
+                List<LeaderboardEntry> entries = objectMapper.readValue(
+                    cached,
+                    LEADERBOARD_TYPE
+                );
+                if (entries != null) {
+                    return entries;
+                }
+            }
+        } catch (DataAccessException | JsonProcessingException e) {
+            logger.debug(
+                "Leaderboard cache read failed; using PostgreSQL ({})",
+                e.getClass().getSimpleName()
+            );
+            return solveRepository.findLeaderboard(PageRequest.of(0, clamped));
+        }
+
+        List<LeaderboardEntry> entries = solveRepository.findLeaderboard(
+            PageRequest.of(0, clamped)
+        );
+        try {
+            redis
+                .opsForValue()
+                .set(
+                    LEADERBOARD_KEY,
+                    objectMapper.writeValueAsString(entries),
+                    LEADERBOARD_TTL
+                );
+        } catch (DataAccessException | JsonProcessingException e) {
+            logger.debug(
+                "Leaderboard cache write failed ({})",
+                e.getClass().getSimpleName()
+            );
+        }
+        return entries;
     }
 
     /**

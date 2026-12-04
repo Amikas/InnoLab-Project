@@ -56,7 +56,13 @@ public class UserService {
 
     @Transactional
     public UserEntity ensureUserExistsForLogin(String rawUsername) {
+        return ensureUserExistsForLogin(rawUsername, null);
+    }
+
+    @Transactional
+    public UserEntity ensureUserExistsForLogin(String rawUsername, String fullName) {
         String username = normalizeUsername(rawUsername);
+        String directoryName = fullName == null ? "" : fullName.trim();
 
         UserEntity user = userRepository
             .findByUsername(username)
@@ -65,7 +71,9 @@ public class UserService {
                     UserEntity.builder()
                         .username(username)
                         .email(username + "@technikum-wien.at")
-                        .displayName(username)
+                        .displayName(
+                            directoryName.isEmpty() ? username : directoryName
+                        )
                         .isAdmin(bootstrapAdminUsers.contains(username))
                         .isActive(true)
                         .build()
@@ -75,8 +83,18 @@ public class UserService {
         if (user.getEmail() == null || user.getEmail().isBlank()) {
             user.setEmail(user.getUsername() + "@technikum-wien.at");
         }
-        if (user.getDisplayName() == null || user.getDisplayName().isBlank()) {
-            user.setDisplayName(user.getUsername());
+        // Only the username placeholder is refreshed from LDAP; names an admin
+        // set (and any future self-service name) survive later logins.
+        String currentName = user.getDisplayName();
+        if (currentName == null || currentName.isBlank()) {
+            user.setDisplayName(
+                directoryName.isEmpty() ? user.getUsername() : directoryName
+            );
+        } else if (
+            !directoryName.isEmpty() &&
+            currentName.equalsIgnoreCase(user.getUsername())
+        ) {
+            user.setDisplayName(directoryName);
         }
 
         return userRepository.save(user);

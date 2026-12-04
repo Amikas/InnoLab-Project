@@ -187,6 +187,7 @@
     "description": "Die besten 100 Nutzer, sortiert nach erzielten Punkten.",
     "rank": "Rang",
     "username": "Benutzername",
+    "name": "Name",
     "points": "Punkte",
     "solved": "Gelöste Challenges",
     "loading": "Bestenliste wird geladen…",

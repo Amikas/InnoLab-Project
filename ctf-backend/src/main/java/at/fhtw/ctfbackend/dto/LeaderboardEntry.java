@@ -1,3 +1,9 @@
 package at.fhtw.ctfbackend.dto;
 
-public record LeaderboardEntry(String username, Long solveCount, Long totalPoints) {}
+/** Scoreboard row. displayName already falls back to the username. */
+public record LeaderboardEntry(
+    String username,
+    String displayName,
+    Long solveCount,
+    Long totalPoints
+) {}

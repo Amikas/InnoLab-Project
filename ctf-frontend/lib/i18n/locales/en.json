@@ -187,6 +187,7 @@
     "description": "Top 100 solvers, ranked by points earned.",
     "rank": "Rank",
     "username": "Username",
+    "name": "Name",
     "points": "Points",
     "solved": "Challenges solved",
     "loading": "Loading scoreboard…",

@@ -62,8 +62,9 @@ class AuthControllerCsrfTest {
     @Test
     void loginAndLogoutWorkWithCsrfHeader() throws Exception {
         UserEntity user = UserEntity.builder().username("alice").isActive(true).isAdmin(false).build();
-        when(ldapAuthenticationService.authenticate("alice", "test-password")).thenReturn(true);
-        when(userService.ensureUserExistsForLogin("alice")).thenReturn(user);
+        when(ldapAuthenticationService.authenticate("alice", "test-password"))
+                .thenReturn(new LdapAuthenticationService.Result(true, null));
+        when(userService.ensureUserExistsForLogin("alice", null)).thenReturn(user);
         when(userService.markSuccessfulLogin(user)).thenReturn(user);
         when(userService.findByUsername("alice")).thenReturn(Optional.of(user));
 
