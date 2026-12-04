@@ -172,7 +172,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Scan frontend dependencies
+      # Report every HIGH/MEDIUM and unfixed finding, but only fail on fixable CRITICALs.
+      - name: Report frontend findings
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: ctf-frontend
+          scanners: vuln
+          severity: CRITICAL,HIGH,MEDIUM
+          ignore-unfixed: 'false'
+          exit-code: '0'
+          format: table
+
+      - name: Report terminal findings
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: ctf-terminal
+          scanners: vuln
+          severity: CRITICAL,HIGH,MEDIUM
+          ignore-unfixed: 'false'
+          exit-code: '0'
+          format: table
+
+      - name: Fail on fixable critical frontend findings
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
@@ -183,7 +206,7 @@ jobs:
           exit-code: '1'
           format: table
 
-      - name: Scan terminal dependencies
+      - name: Fail on fixable critical terminal findings
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
