@@ -38,6 +38,13 @@ describe('auth cookie selection', () => {
     expect(middleware(request('/en/courses', 'another_cookie=session')).status).toBe(200)
   })
 
+  it('sends logged-out visitors of onboarding and profile to login', () => {
+    expect(location(middleware(request('/en/onboarding')))).toBe('http://localhost/en/login')
+    expect(location(middleware(request('/de/profile')))).toBe('http://localhost/de/login')
+    expect(middleware(request('/en/onboarding', 'auth_token=session')).status).toBe(200)
+    expect(middleware(request('/en/profile', 'auth_token=session')).status).toBe(200)
+  })
+
   it('runs on the Node.js runtime so environment variables are read at request time', () => {
     expect(config.runtime).toBe('nodejs')
   })

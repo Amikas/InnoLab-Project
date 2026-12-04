@@ -1,92 +1,133 @@
-// User profile data with real API integration
+// User profile data, loaded server-side from the authenticated backend API.
+import { cookies } from 'next/headers'
+
+export interface RecentSolve {
+  id: number
+  username: string
+  challengeId: string
+  challengeTitle: string
+  pointsEarned: number
+  solvedAt: string
+  category: string
+}
+
 export interface UserProfile {
   username: string
   email: string
+  createdAt: string
   memberSince: string
   rank: string
   totalPoints: number
   challengesSolved: number
   streak: number
   timeSpent: string
-  recentSubmissions: Array<{
-    challenge: string
-    category: string
-    solved: boolean
-    time: string
-  }>
+  recentSolves: RecentSolve[]
 }
 
-// Import the real API functions
-import { getUserStatistics, getRecentSolves } from './solves'
-import { getAllChallenges } from './challenges'
-import { getUserInfo, type UserInfo } from './auth'
+interface AccountInfo {
+  username?: string
+  email?: string | null
+  createdAt?: string
+}
+
+interface SolveResponse {
+  id: number
+  username: string
+  challengeId: string
+  challengeTitle: string
+  pointsEarned: number | null
+  solvedAt: string
+}
+
+const MAX_RECENT_SOLVES = 4
+
+function apiBaseUrl(): string {
+  const publicUrl = process.env.NEXT_PUBLIC_API_URL
+  if (process.env.API_URL) return process.env.API_URL
+  // A relative NEXT_PUBLIC_API_URL is for the browser proxy, not usable in Node.
+  if (publicUrl && /^https?:\/\//i.test(publicUrl)) return publicUrl
+  return 'http://localhost:8080'
+}
 
 /**
- * Get user profile with real data from the backend
+ * Server components do not send browser cookies automatically, and the session
+ * lives in an HttpOnly cookie, so forward it to the API. Outside a request scope
+ * (e.g. build time) there is nothing to forward; the request fails closed.
  */
-export async function getUserProfile(): Promise<UserProfile> {
+async function sessionHeaders(): Promise<HeadersInit | undefined> {
   try {
-    // Get basic user info
-    const userInfoResponse = await getUserInfo()
-    
-    if (!userInfoResponse.success || !userInfoResponse.data) {
-      console.warn('No user info available, using defaults')
-      // Continue with default values instead of throwing error
-    }
-    
-    const userInfo: Partial<UserInfo> = userInfoResponse.success && userInfoResponse.data ? userInfoResponse.data : {}
-    
-    // Get user statistics
-    const statsResponse = await getUserStatistics()
-    
-    if (!statsResponse.success || !statsResponse.data) {
-      throw new Error('Failed to fetch user statistics')
-    }
-    
-    const stats = statsResponse.data
-    
-    // Get recent solves for activity feed
-    const recentSolvesResponse = await getRecentSolves(4)
+    const cookie = (await cookies()).toString()
+    return cookie ? { Cookie: cookie } : undefined
+  } catch {
+    return undefined
+  }
+}
 
-    // Backend solve responses do not include category; resolve it from the
-    // challenge list so the profile can still group/display recent activity.
-    let challengeCategoryById = new Map<string, string>()
-    try {
-        const challenges = await getAllChallenges()
-        challengeCategoryById = new Map(challenges.map((c) => [c.id, c.category]))
-    } catch (e) {
-        console.warn('Could not load challenges for solve category enrichment:', e)
-    }
+async function loadCategories(base: string, headers: HeadersInit | undefined): Promise<Map<string, string>> {
+  try {
+    const response = await fetch(`${base}/api/challenges`, { headers, cache: 'no-store' })
+    if (!response.ok) return new Map()
+    const challenges = (await response.json()) as Array<{ id?: string; category?: string }>
+    return new Map(
+      challenges.filter((challenge) => challenge?.id).map((challenge) => [challenge.id as string, challenge.category ?? 'Unknown'])
+    )
+  } catch (error) {
+    console.warn('Could not load challenges for solve category enrichment:', error)
+    return new Map()
+  }
+}
 
-    const recentSubmissions = recentSolvesResponse.success && recentSolvesResponse.data
-      ? recentSolvesResponse.data.map(solve => ({
-          challenge: solve.challengeTitle,
-          category: challengeCategoryById.get(solve.challengeId) || 'Unknown',
-          solved: true,
-          time: formatTimeAgo(solve.solvedAt)
-        }))
-      : []
-    
-    // Calculate rank based on points (simple implementation)
-    const rank = calculateRank(stats.totalPoints)
-    
+/**
+ * Get the signed-in user's profile with real data from the backend.
+ * Returns null when the session or the solves request cannot be read; the page
+ * must not invent a profile in that case.
+ */
+export async function getUserProfile(): Promise<UserProfile | null> {
+  const base = apiBaseUrl()
+  const headers = await sessionHeaders()
+
+  try {
+    const accountResponse = await fetch(`${base}/api/auth/me`, { headers, cache: 'no-store' })
+    if (!accountResponse.ok) throw new Error(`Account request failed (${accountResponse.status})`)
+    const account = (await accountResponse.json()) as AccountInfo
+    if (!account.username) throw new Error('Account response has no username')
+
+    const solvesResponse = await fetch(`${base}/api/solves/me`, { headers, cache: 'no-store' })
+    if (!solvesResponse.ok) throw new Error(`Solves request failed (${solvesResponse.status})`)
+    const allSolves = (await solvesResponse.json()) as SolveResponse[]
+
+    const totalPoints = allSolves.reduce((sum, solve) => sum + (Number(solve.pointsEarned) || 0), 0)
+    const recent = [...allSolves]
+      .sort((a, b) => Date.parse(b.solvedAt) - Date.parse(a.solvedAt))
+      .slice(0, MAX_RECENT_SOLVES)
+    const categoryById = recent.length > 0 ? await loadCategories(base, headers) : new Map<string, string>()
+
+    const recentSolves: RecentSolve[] = recent.map((solve) => ({
+      id: solve.id,
+      username: solve.username,
+      challengeId: solve.challengeId,
+      challengeTitle: solve.challengeTitle,
+      pointsEarned: Number(solve.pointsEarned) || 0,
+      solvedAt: solve.solvedAt,
+      category: categoryById.get(solve.challengeId) ?? 'Unknown',
+    }))
+
+    const createdAt = account.createdAt ?? ''
     return {
-      username: userInfo.username || 'CTF Player',
-      email: userInfo.email || 'user@ctf-platform.com',
-      memberSince: userInfo.createdAt ? formatDate(userInfo.createdAt) : 'Recently',
-      rank: rank,
-      totalPoints: stats.totalPoints || 0,
-      challengesSolved: stats.challengesSolved || 0,
-      streak: calculateStreak(recentSubmissions), // Simple streak calculation
-      timeSpent: "N/A", // Would need time tracking for this
-      recentSubmissions: recentSubmissions
+      username: account.username,
+      email: account.email ?? '',
+      createdAt,
+      memberSince: createdAt ? formatDate(createdAt) : 'Recently',
+      rank: calculateRank(totalPoints),
+      totalPoints,
+      challengesSolved: allSolves.length,
+      streak: calculateStreak(recentSolves),
+      timeSpent: 'N/A',
+      recentSolves,
     }
-    
   } catch (error) {
     console.error('Error fetching user profile:', error)
-    
-    // Fallback to mock data if API fails
-    return getMockProfile()
+    return null
   }
 }
 
@@ -100,13 +141,13 @@ function formatDate(dateString: string): string {
   }
 }
 
-// Helper function to calculate time ago
-function formatTimeAgo(dateString: string): string {
+// Helper function to format time ago
+export function formatTimeAgo(dateString: string): string {
   try {
     const date = new Date(dateString)
     const now = new Date()
     const seconds = Math.floor((now.getTime() - date.getTime()) / 1000)
-    
+
     if (seconds < 60) return `${seconds} seconds ago`
     const minutes = Math.floor(seconds / 60)
     if (minutes < 60) return `${minutes} minutes ago`
@@ -121,71 +162,24 @@ function formatTimeAgo(dateString: string): string {
 
 // Helper function to calculate rank
 function calculateRank(points: number): string {
-  if (points >= 5000) return "Elite Hacker"
-  if (points >= 2500) return "Advanced Hacker"
-  if (points >= 1000) return "Skilled Hacker"
-  if (points >= 500) return "Novice Hacker"
-  return "Beginner"
+  if (points >= 5000) return 'Elite Hacker'
+  if (points >= 2500) return 'Advanced Hacker'
+  if (points >= 1000) return 'Skilled Hacker'
+  if (points >= 500) return 'Novice Hacker'
+  return 'Beginner'
 }
 
-// Helper function to calculate streak (simple implementation)
-function calculateStreak(submissions: any[]): number {
-  if (submissions.length === 0) return 0
-  
-  // Count consecutive days with solves
+// Count consecutive days with solves, ending today. Uses the recent solves we
+// already fetched, so it can undercount long streaks.
+function calculateStreak(solves: RecentSolve[]): number {
+  if (solves.length === 0) return 0
+
+  const days = new Set(solves.map((solve) => new Date(solve.solvedAt).toDateString()))
+  const cursor = new Date()
   let streak = 0
-  let currentDate = new Date()
-  
-  for (let i = 0; i < submissions.length; i++) {
-    const submissionDate = new Date(submissions[i].time)
-    const daysDiff = Math.floor((currentDate.getTime() - submissionDate.getTime()) / (1000 * 60 * 60 * 24))
-    
-    if (daysDiff === streak) {
-      streak++
-    } else {
-      break
-    }
+  while (days.has(cursor.toDateString())) {
+    streak++
+    cursor.setDate(cursor.getDate() - 1)
   }
-  
   return streak
-}
-
-// Fallback mock data if API fails
-export function getMockProfile(): UserProfile {
-  return {
-    username: "CyberNinja",
-    email: "cyberninja@ctf-platform.com",
-    memberSince: "January 2024",
-    rank: "Elite Hacker",
-    totalPoints: 8750,
-    challengesSolved: 42,
-    streak: 15,
-    timeSpent: "127 hours",
-    recentSubmissions: [
-      {
-        challenge: "Buffer Overflow Basics",
-        category: "Binary Exploitation",
-        solved: true,
-        time: "2 hours ago",
-      },
-      {
-        challenge: "Caesar Cipher",
-        category: "Cryptography",
-        solved: true,
-        time: "1 day ago",
-      },
-      {
-        challenge: "Memory Forensics",
-        category: "Forensics",
-        solved: true,
-        time: "2 days ago",
-      },
-      {
-        challenge: "SQL Injection Defense",
-        category: "Web Exploitation",
-        solved: false,
-        time: "3 days ago",
-      },
-    ],
-  }
 }

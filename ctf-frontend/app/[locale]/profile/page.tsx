@@ -1,6 +1,7 @@
 import Link from "@/components/localized-link"
+import { redirect } from "next/navigation"
 import { Trophy, Award, Zap, Clock } from "lucide-react"
-import { getUserProfile } from "@/lib/api/profile"
+import { formatTimeAgo, getUserProfile } from "@/lib/api/profile"
 import { getDictionary } from "@/lib/i18n/dictionaries"
 import { resolveLocale } from "@/lib/i18n/config"
 
@@ -11,9 +12,10 @@ export default async function ProfilePage({
 }: {
   params: Promise<{ locale: string }>
 }) {
-  const profile = await getUserProfile()
   const { locale: rawLocale } = await params
   const locale = resolveLocale(rawLocale)
+  const profile = await getUserProfile()
+  if (!profile) redirect(`/${locale}/login`)
   const dict = getDictionary(locale)
 
   return (
@@ -63,16 +65,13 @@ export default async function ProfilePage({
         <div className="bg-card border border-border rounded-lg p-6">
           <h2 className="text-lg font-bold mb-4">{dict.profile.recent}</h2>
           <div className="space-y-2">
-            {profile.recentSubmissions.map((sub, idx) => (
-              <div key={idx} className="flex justify-between items-center p-3 bg-background rounded text-sm">
+            {profile.recentSolves.map((solve) => (
+              <div key={solve.id} className="flex justify-between items-center p-3 bg-background rounded text-sm">
                 <div>
-                  <p className="font-medium">{sub.challenge}</p>
-                  <p className="text-xs text-muted-foreground">{sub.category}</p>
+                  <p className="font-medium">{solve.challengeTitle}</p>
+                  <p className="text-xs text-muted-foreground">{solve.category}</p>
                 </div>
-                <div className="text-right">
-                  <span className={sub.solved ? "text-accent" : "text-destructive"}>{sub.solved ? "" : ""}</span>
-                  <p className="text-xs text-muted-foreground">{sub.time}</p>
-                </div>
+                <p className="text-xs text-muted-foreground">{formatTimeAgo(solve.solvedAt)}</p>
               </div>
             ))}
           </div>

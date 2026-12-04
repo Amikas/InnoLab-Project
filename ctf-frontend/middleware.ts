@@ -37,10 +37,14 @@ function cookieOptions(request: NextRequest) {
   }
 }
 
-function isProtectedCoursePath(pathname: string, locale: string) {
-  return (
-    pathname === `/${locale}/courses` ||
-    pathname.startsWith(`/${locale}/courses/`)
+// Pages that render nothing useful without a session; send visitors to login instead.
+const PROTECTED_SEGMENTS = ['courses', 'onboarding', 'profile'] as const
+
+function isProtectedPath(pathname: string, locale: string) {
+  return PROTECTED_SEGMENTS.some(
+    (segment) =>
+      pathname === `/${locale}/${segment}` ||
+      pathname.startsWith(`/${locale}/${segment}/`)
   )
 }
 
@@ -50,7 +54,7 @@ export function middleware(request: NextRequest) {
 
   if (isLocale(segment)) {
     if (
-      isProtectedCoursePath(pathname, segment) &&
+      isProtectedPath(pathname, segment) &&
       !request.cookies.has(authCookieName())
     ) {
       return NextResponse.redirect(new URL(`/${segment}/login`, request.url))
