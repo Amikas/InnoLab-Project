@@ -185,4 +185,10 @@ public class ChallengeController {
     public Map<String, Object> getAdminStats() {
         return challengeService.getAdminStats();
     }
+
+    /** Full challenge record for the admin edit form (includes stored hints). */
+    @GetMapping("/admin/{id}")
+    public ChallengeDto getAdminChallenge(@PathVariable String id) {
+        return challengeService.getChallengeForAdmin(id);
+    }
 }

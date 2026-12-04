@@ -18,6 +18,7 @@ export default function AdminChallengesPage() {
   const withLocale = useLocalePath()
   const [challenges, setChallenges] = useState<Challenge[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [refreshKey, setRefreshKey] = useState(0)
 
   // Redirect non-admin users
   useEffect(() => {
@@ -46,7 +47,7 @@ export default function AdminChallengesPage() {
     }
 
     loadChallenges()
-  }, [auth.isAuthenticated, auth.isAdmin])
+  }, [auth.isAuthenticated, auth.isAdmin, refreshKey])
 
   // Show loading state while checking authentication
   if (authLoading) {
@@ -107,7 +108,7 @@ export default function AdminChallengesPage() {
 
         {/* Add Challenge Form */}
         <div className="mb-12">
-          <AddChallengeForm />
+          <AddChallengeForm onCreated={() => setRefreshKey((key) => key + 1)} />
         </div>
 
         {/* Challenge Table */}

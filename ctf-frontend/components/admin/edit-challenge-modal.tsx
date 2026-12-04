@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Terminal, Monitor, Code, Server, X } from "lucide-react"
 import type { Challenge } from "@/lib/types"
-import { updateChallenge } from "@/lib/api/challenges"
+import { updateChallenge, getAdminChallenge } from "@/lib/api/challenges"
 import { toast } from "sonner"
 
 // Form validation schema
@@ -67,18 +67,30 @@ export default function EditChallengeModal({ challenge, isOpen, onClose, onSave 
 
   // Reset form when challenge changes
   useEffect(() => {
-    if (challenge) {
-      form.reset({
-        title: challenge.title,
-        description: challenge.description,
-        category: challenge.category,
-        difficulty: challenge.difficulty,
-        points: challenge.points,
-        flag: challenge.flag || "",
-        requiresInstance: challenge.requiresInstance || false,
-        dockerImageName: challenge.dockerImageName || "",
+    if (!challenge) return
+    let cancelled = false
+    form.reset({
+      title: challenge.title,
+      description: challenge.description,
+      category: challenge.category,
+      difficulty: challenge.difficulty,
+      points: challenge.points,
+      flag: challenge.flag || "",
+      requiresInstance: challenge.requiresInstance || false,
+      dockerImageName: challenge.dockerImageName || "",
+    })
+    setHints(challenge.hints || [])
+    // The public list hides hint text; load the admin view so editing a
+    // challenge does not silently drop the hints it already has.
+    getAdminChallenge(challenge.id)
+      .then((full) => {
+        if (!cancelled) setHints(full.hints || [])
       })
-      setHints(challenge.hints || [])
+      .catch((error) => {
+        console.error("Failed to load challenge hints:", error)
+      })
+    return () => {
+      cancelled = true
     }
   }, [challenge, form])
 

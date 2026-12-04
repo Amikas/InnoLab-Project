@@ -82,7 +82,7 @@ const ACCEPTED_DOCKER_FILES = [
   ".json",
 ];
 
-export default function AddChallengeForm() {
+export default function AddChallengeForm({ onCreated }: { onCreated?: () => void }) {
   const [currentStep, setCurrentStep] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
   const [dockerFiles, setDockerFiles] = useState<File[]>([]);
@@ -258,7 +258,10 @@ export default function AddChallengeForm() {
         requiresInstance: false,
       });
       setDockerFiles([]);
+      setHints([]);
+      setNewHint("");
       setCurrentStep(1);
+      onCreated?.();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error) {
       console.error("Challenge creation error:", error);

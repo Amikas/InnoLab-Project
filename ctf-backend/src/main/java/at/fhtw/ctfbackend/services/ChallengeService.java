@@ -387,6 +387,14 @@ public class ChallengeService {
                 .orElseThrow(() -> new ChallengeNotFoundException(id));
     }
 
+    /** Full record for the admin edit form, including the stored hints. */
+    @Transactional(readOnly = true)
+    public ChallengeDto getChallengeForAdmin(String id) {
+        return repo.findById(id)
+                .map(this::toDto)
+                .orElseThrow(() -> new ChallengeNotFoundException(id));
+    }
+
     private ChallengeDto toPublicDto(ChallengeEntity entity) {
         ChallengeDto dto = toDto(entity);
         dto.setHints(null);

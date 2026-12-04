@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "@/components/localized-link";
 import {
     ArrowLeft,
@@ -67,6 +67,7 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
     const [showTerminal, setShowTerminal] = useState(false);
     const [startingTerminal, setStartingTerminal] = useState(false);
     const [stoppingTerminal, setStoppingTerminal] = useState(false);
+    const expiredStopRef = useRef<string | null>(null);
     const [result, setResult] = useState<{
         status: "success" | "error" | "warning" | "info";
         message: string;
@@ -177,8 +178,11 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
 
             if (diffMs <= 0) {
                 setTimeRemaining("Expired");
-                // Auto-cleanup expired environment
-                if (environment.status === "RUNNING") {
+                // Auto-cleanup expired environment once per instance; the
+                // interval keeps ticking, so an unguarded call would retry the
+                // stop request every second.
+                if (environment.status === "RUNNING" && expiredStopRef.current !== environment.instanceId) {
+                    expiredStopRef.current = environment.instanceId;
                     handleStopTerminal();
                 }
                 return;
@@ -233,9 +237,16 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
     }, [environment, showTerminal]);
 
     async function handleLaunchTerminal() {
-        if (environment) {
+        if (environment?.status === "RUNNING") {
             setShowTerminal(true);
             return;
+        }
+
+        // An expired/stopped instance is unusable; clear it so a fresh one can
+        // be started instead of the button silently doing nothing.
+        if (environment) {
+            setEnvironment(null);
+            setShowTerminal(false);
         }
 
         setStartingTerminal(true);
@@ -372,6 +383,10 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
             }
         } catch (error) {
             console.error("Error revealing hint:", error);
+            setResult({
+                status: "error",
+                message: error instanceof Error ? error.message : "Could not reveal the hint. Please try again.",
+            });
         }
     };
 

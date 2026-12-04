@@ -30,6 +30,11 @@ export async function getChallenge(id: string): Promise<Challenge> {
     throw error;
   }
 }
+
+/** Admin-only view that includes hint text and storage metadata. */
+export async function getAdminChallenge(id: string): Promise<Challenge> {
+  return apiClient.get<Challenge>(`/api/challenges/admin/${id}`);
+}
 export interface ChallengeLesson {
   lessonId: number;
   lessonTitle: string;
