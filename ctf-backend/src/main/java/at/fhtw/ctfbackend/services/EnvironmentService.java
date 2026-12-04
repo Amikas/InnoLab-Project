@@ -60,6 +60,16 @@ public class EnvironmentService {
                 .orElse(null);
     }
 
+    /** The caller's live instance for a challenge, if one is still running. */
+    @Transactional(readOnly = true)
+    public ChallengeInstanceEntity getActiveInstance(String username, String challengeId) {
+        return instanceRepo.findByUsernameAndChallengeIdAndStatus(username, challengeId, "RUNNING")
+                .stream()
+                .filter(inst -> inst.getExpiresAt() != null && inst.getExpiresAt().isAfter(Instant.now()))
+                .findFirst()
+                .orElse(null);
+    }
+
     public record TerminalTarget(String instanceId, String containerName, String host, Instant expiresAt) {}
 
     public TerminalTarget getTerminalTarget(String username, String instanceId) {

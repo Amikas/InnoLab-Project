@@ -61,6 +61,28 @@ class EnvironmentServiceAuthorizationTest {
     }
 
     @Test
+    void getActiveInstance_returnsOnlyTheCallersLiveInstance() {
+        var live = ownedInstance();
+        live.setChallengeId("challenge");
+        live.setExpiresAt(java.time.Instant.now().plusSeconds(600));
+        when(instanceRepo.findByUsernameAndChallengeIdAndStatus("userA", "challenge", "RUNNING"))
+                .thenReturn(List.of(live));
+
+        assertSame(live, environmentService.getActiveInstance("userA", "challenge"));
+    }
+
+    @Test
+    void getActiveInstance_ignoresAnExpiredRow() {
+        var expired = ownedInstance();
+        expired.setChallengeId("challenge");
+        expired.setExpiresAt(java.time.Instant.now().minusSeconds(60));
+        when(instanceRepo.findByUsernameAndChallengeIdAndStatus("userA", "challenge", "RUNNING"))
+                .thenReturn(List.of(expired));
+
+        assertNull(environmentService.getActiveInstance("userA", "challenge"));
+    }
+
+    @Test
     void getInstance_ownerReturnsInstance() {
         ChallengeInstanceEntity inst = ownedInstance();
         when(instanceRepo.findByInstanceId("inst-1")).thenReturn(Optional.of(inst));

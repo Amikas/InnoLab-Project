@@ -146,15 +146,12 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
     useEffect(() => {
         const checkExistingEnvironment = async () => {
             try {
-                // If challenge has an instance ID stored, check its status
-                if (challenge.instanceId) {
-                    const res = await apiClient.get<EnvironmentInstance>(
-                        `/api/environment/instance/${challenge.instanceId}`
-                    );
-                    if (res.status === "RUNNING") {
-                        setEnvironment(res);
-                        setShowTerminal(true);
-                    }
+                const res = await apiClient.get<EnvironmentInstance | undefined>(
+                    `/api/environment/active/${challenge.id}`
+                );
+                if (res && res.status === "RUNNING") {
+                    setEnvironment(res);
+                    setShowTerminal(true);
                 }
             } catch (error) {
                 console.error("Error checking existing environment:", error);
@@ -162,7 +159,7 @@ export default function ChallengeDetail({ challenge, solveStats = null, setSolve
         };
 
         checkExistingEnvironment();
-    }, [challenge.instanceId]);
+    }, [challenge.id]);
 
     // Update time remaining every minute
     useEffect(() => {
