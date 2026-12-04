@@ -31,6 +31,7 @@ export interface ChallengeStatistics {
 
 export interface LeaderboardEntry {
     username: string
+    displayName: string
     solveCount: number
     totalPoints: number
 }

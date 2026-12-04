@@ -32,8 +32,8 @@ describe('solves api', () => {
 
     it('preserves the server order for the points leaderboard', async () => {
         const entries = [
-            { username: 'bob', solveCount: 1, totalPoints: 125 },
-            { username: 'alice', solveCount: 3, totalPoints: 70 },
+            { username: 'bob', displayName: 'Bob Brown', solveCount: 1, totalPoints: 125 },
+            { username: 'alice', displayName: 'Alice Adams', solveCount: 3, totalPoints: 70 },
         ]
         ;(global.fetch as any).mockResolvedValueOnce({
             ok: true,

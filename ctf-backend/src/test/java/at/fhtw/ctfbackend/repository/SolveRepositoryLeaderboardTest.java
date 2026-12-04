@@ -2,6 +2,7 @@ package at.fhtw.ctfbackend.repository;
 
 import at.fhtw.ctfbackend.dto.LeaderboardEntry;
 import at.fhtw.ctfbackend.entity.Solve;
+import at.fhtw.ctfbackend.entity.UserEntity;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -19,6 +20,9 @@ class SolveRepositoryLeaderboardTest {
     @Autowired
     private SolveRepository solves;
 
+    @Autowired
+    private UserRepository users;
+
     @Test
     void ranksByEarnedPointsBeforeSolveCountAndBreaksTiesBeforeApplyingTheLimit() {
         solves.saveAll(List.of(
@@ -32,10 +36,25 @@ class SolveRepositoryLeaderboardTest {
                 solve("leaderboard-dora", "c", 10)));
 
         assertEquals(List.of(
-                new LeaderboardEntry("leaderboard-bob", 2L, 100L),
-                new LeaderboardEntry("leaderboard-carol", 2L, 100L),
-                new LeaderboardEntry("leaderboard-alice", 1L, 100L)),
+                new LeaderboardEntry("leaderboard-bob", "leaderboard-bob", 2L, 100L),
+                new LeaderboardEntry("leaderboard-carol", "leaderboard-carol", 2L, 100L),
+                new LeaderboardEntry("leaderboard-alice", "leaderboard-alice", 1L, 100L)),
                 solves.findLeaderboard(PageRequest.of(0, 3)));
+    }
+
+    @Test
+    void usesTheUserDisplayNameWhenTheSolveHasAUser() {
+        UserEntity user = users.save(UserEntity.builder()
+                .username("leaderboard-named")
+                .displayName("Named Player")
+                .build());
+        Solve solve = solve("leaderboard-named", "a", 100);
+        solve.setUser(user);
+        solves.save(solve);
+
+        assertEquals(List.of(new LeaderboardEntry(
+                        "leaderboard-named", "Named Player", 1L, 100L)),
+                solves.findLeaderboard(PageRequest.of(0, 10)));
     }
 
     private Solve solve(String username, String challengeId, int points) {

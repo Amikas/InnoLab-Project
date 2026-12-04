@@ -54,8 +54,13 @@ public interface SolveRepository extends JpaRepository<Solve, Long> {
 
     @Query("""
             SELECT new at.fhtw.ctfbackend.dto.LeaderboardEntry(
-                s.username, COUNT(s), COALESCE(SUM(s.pointsEarned), 0L))
-            FROM Solve s GROUP BY s.username
+                s.username,
+                COALESCE(u.displayName, s.username),
+                COUNT(s),
+                COALESCE(SUM(s.pointsEarned), 0L))
+            FROM Solve s
+            LEFT JOIN s.user u
+            GROUP BY s.username, u.displayName
             ORDER BY COALESCE(SUM(s.pointsEarned), 0L) DESC, COUNT(s) DESC, s.username ASC
             """)
     List<LeaderboardEntry> findLeaderboard(Pageable pageable);
