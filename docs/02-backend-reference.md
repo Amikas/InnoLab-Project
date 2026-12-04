@@ -164,8 +164,11 @@ at.fhtw.ctfbackend/
 { "sub": "username", "isAdmin": false, "iat": 1234567890, "exp": 1234567890 }
 ```
 
-### CORS
-Allowed origins: `localhost:3000`, `127.0.0.1:3000`, `localhost:3002`, production domain
+### CORS and CSRF
+Set `APP_CORS_ALLOWED_ORIGINS` to the exact trusted browser origins for the environment.
+`CsrfProtectionFilter` runs after Spring's CORS filter and requires `X-CSRF-Protection: 1`
+on unsafe requests, including login and logout. Cross-origin browser code needs CORS
+permission to send this header. Authentication still uses the HTTP-only JWT cookie.
 
 ### Rate Limiting
 - Global: 100 requests / 60s per user/IP

@@ -86,7 +86,6 @@ export async function getAdminStats(): Promise<AdminStats> {
 // Add the missing createChallenge function
 export async function createChallenge(formData: FormData): Promise<any> {
     try {
-        // Reuse the shared API client so credentials + CSRF handling stay consistent.
         return await apiClient.request('/api/challenges', {
             method: 'POST',
             body: formData,

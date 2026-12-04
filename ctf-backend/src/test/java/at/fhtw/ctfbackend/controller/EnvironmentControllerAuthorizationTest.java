@@ -22,6 +22,7 @@ import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -110,11 +111,22 @@ class EnvironmentControllerAuthorizationTest {
     }
 
     @Test
+    void stopWithoutCsrfHeaderDoesNotReachService() throws Exception {
+        mockMvc.perform(post("/api/environment/stop/inst-1").cookie(authCookie("userA")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("Missing or invalid CSRF protection header"));
+
+        verifyNoInteractions(environmentService);
+    }
+
+    @Test
     void ownerCanStopOwnInstance() throws Exception {
         when(environmentService.stopEnvironment(eq("userA"), eq("inst-1")))
                 .thenReturn(new EnvironmentService.StopResult(true, true, true, null));
 
-        mockMvc.perform(post("/api/environment/stop/inst-1").cookie(authCookie("userA")))
+        mockMvc.perform(post("/api/environment/stop/inst-1")
+                        .header("X-CSRF-Protection", "1")
+                        .cookie(authCookie("userA")))
                 .andExpect(status().isOk());
     }
 
@@ -123,7 +135,9 @@ class EnvironmentControllerAuthorizationTest {
         when(environmentService.stopEnvironment(eq("userB"), eq("inst-1")))
                 .thenReturn(new EnvironmentService.StopResult(false, false, false, "Instance not found: inst-1"));
 
-        mockMvc.perform(post("/api/environment/stop/inst-1").cookie(authCookie("userB")))
+        mockMvc.perform(post("/api/environment/stop/inst-1")
+                        .header("X-CSRF-Protection", "1")
+                        .cookie(authCookie("userB")))
                 .andExpect(status().isNotFound());
     }
 
@@ -136,7 +150,9 @@ class EnvironmentControllerAuthorizationTest {
                         HttpStatus.SERVICE_UNAVAILABLE,
                         null));
 
-        mockMvc.perform(post("/api/environment/build/chal-1").cookie(authCookie("userA")))
+        mockMvc.perform(post("/api/environment/build/chal-1")
+                        .header("X-CSRF-Protection", "1")
+                        .cookie(authCookie("userA")))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error")
                         .value("All environment slots are currently in use. Please stop an existing environment or try again in a few minutes."));

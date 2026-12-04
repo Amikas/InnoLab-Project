@@ -66,6 +66,102 @@ describe('apiClient', () => {
     })
 })
 
+describe('CSRF protection header', () => {
+    const CSRF_HEADER = 'x-csrf-protection'
+
+    function requestInit(index = 0) {
+        return (global.fetch as any).mock.calls[index][1]
+    }
+
+    function mockBlobResponse() {
+        ;(global.fetch as any).mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            blob: async () => new Blob(['zip-bytes'], { type: 'application/zip' }),
+        })
+    }
+
+    it.each(['GET', 'HEAD', 'TRACE', 'OPTIONS'])(
+        'does not add the header to %s requests',
+        async (method) => {
+            await apiClient.request('/api/read', { method })
+
+            expect(headersFrom(requestInit())[CSRF_HEADER]).toBeUndefined()
+        },
+    )
+
+    it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+        'adds exactly 1 to %s requests',
+        async (method) => {
+            await apiClient.request('/api/write', {
+                method,
+                body: method === 'DELETE' ? undefined : '{}',
+            })
+
+            const init = requestInit()
+            expect(headersFrom(init)[CSRF_HEADER]).toBe('1')
+            expect(init.credentials).toBe('include')
+        },
+    )
+
+    it('adds the header to login and logout POSTs', async () => {
+        await apiClient.post('/api/login', { username: 'alice', password: 'secret' })
+        await apiClient.post('/api/logout', {})
+
+        for (const init of [requestInit(0), requestInit(1)]) {
+            expect(headersFrom(init)[CSRF_HEADER]).toBe('1')
+        }
+    })
+
+    it('adds the header to multipart uploads without forcing JSON content type', async () => {
+        const form = new FormData()
+        form.append('file', new Blob(['x']), 'example.txt')
+
+        await apiClient.request('/api/challenges', { method: 'POST', body: form })
+
+        const headers = headersFrom(requestInit())
+        expect(headers[CSRF_HEADER]).toBe('1')
+        expect(headers['content-type']).toBeUndefined()
+    })
+
+    it('adds the header to POST blob exports and preserves other headers/options', async () => {
+        mockBlobResponse()
+
+        await apiClient.requestBlob('/api/admin/content-transfer/export', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+            cache: 'no-store',
+        })
+
+        const init = requestInit()
+        const headers = headersFrom(init)
+        expect(headers[CSRF_HEADER]).toBe('1')
+        expect(headers['content-type']).toBe('application/json')
+        expect(init.cache).toBe('no-store')
+        expect(init.credentials).toBe('include')
+    })
+
+    it('does not add the header to blob GET downloads', async () => {
+        mockBlobResponse()
+
+        await apiClient.getBlob('/api/challenges/example/download')
+
+        expect(headersFrom(requestInit())[CSRF_HEADER]).toBeUndefined()
+    })
+
+    it('overrides a caller-supplied header value with exactly 1', async () => {
+        await apiClient.request('/api/write', {
+            method: 'POST',
+            headers: { 'X-CSRF-Protection': '0' },
+            body: '{}',
+        })
+
+        expect(headersFrom(requestInit())[CSRF_HEADER]).toBe('1')
+    })
+})
+
 describe('download filename extraction', () => {
     function mockBlobResponse(contentDisposition: string) {
         ;(global.fetch as any).mockResolvedValueOnce({
