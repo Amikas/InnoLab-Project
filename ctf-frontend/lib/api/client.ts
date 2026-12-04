@@ -73,6 +73,14 @@ function extractFilenameFromHeaders(headers: Headers): string | null {
   return null;
 }
 
+const SAFE_METHODS = new Set(["GET", "HEAD", "TRACE", "OPTIONS"]);
+
+function addCsrfHeader(headers: Headers, method = "GET"): void {
+  if (!SAFE_METHODS.has(method.toUpperCase())) {
+    headers.set("X-CSRF-Protection", "1");
+  }
+}
+
 export class ApiClient {
   private getBaseUrl(): string {
     return getApiBaseUrl();
@@ -81,7 +89,6 @@ export class ApiClient {
   // Main request method for JSON responses
   async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const url = `${this.getBaseUrl()}${endpoint}`;
-    const method = (options.method || "GET").toUpperCase();
     const headers = new Headers(options.headers || {});
     const isFormData =
       typeof FormData !== "undefined" && options.body instanceof FormData;
@@ -102,6 +109,8 @@ export class ApiClient {
       const lang = source.split("-")[0].toLowerCase();
       if (lang === "de" || lang === "en") headers.set("Accept-Language", lang);
     }
+
+    addCsrfHeader(headers, options.method);
 
     const config: RequestInit = {
       ...options,
@@ -142,14 +151,18 @@ export class ApiClient {
     options: RequestInit = {},
   ): Promise<{ blob: Blob; filename?: string }> {
     const url = `${this.getBaseUrl()}${endpoint}`;
+    const headers = new Headers(options.headers || {});
+
+    if (!headers.has("Accept")) {
+      headers.set("Accept", "application/octet-stream, */*");
+    }
+
+    addCsrfHeader(headers, options.method);
 
     const config: RequestInit = {
-      headers: {
-        Accept: "application/octet-stream, */*",
-        ...options.headers,
-      },
-      credentials: "include",
       ...options,
+      headers,
+      credentials: options.credentials ?? "include",
     };
 
     const response = await fetch(url, config);

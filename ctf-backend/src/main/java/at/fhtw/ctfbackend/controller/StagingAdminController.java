@@ -23,8 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
  * Admin controls for the on-demand staging environment.
  *
  * <p>Authorization comes from the existing {@code /api/admin/**} ADMIN rule.
- * Mutations additionally require the exact configured app origin because
- * Spring CSRF is disabled. The browser never receives the control token.
+ * Mutations also require the exact configured app origin. The browser never
+ * receives the control token.
  */
 @RestController
 @RequestMapping("/api/admin/staging")

@@ -9,6 +9,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -35,17 +36,14 @@ class OnboardingProgressServiceTest {
     @Test
     void emptyStateHasNoStepsAndStartsAtWelcome() {
         when(onboardingProgressRepository.findByUsername("alice")).thenReturn(Optional.empty());
-        when(onboardingProgressRepository.save(any(OnboardingProgress.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
 
         OnboardingProgressDto dto = service.getState("alice");
 
         assertTrue(dto.getCompletedSteps().isEmpty());
         assertEquals("welcome", dto.getCurrentStep());
         assertFalse(dto.isAllDone());
-        verify(onboardingProgressRepository).save(argThat(
-                progress -> "alice".equals(progress.getUsername())
-                        && "[]".equals(progress.getCompletedSteps())));
+        verify(onboardingProgressRepository).findByUsername("alice");
+        verify(onboardingProgressRepository, never()).save(any(OnboardingProgress.class));
     }
 
     @Test
@@ -60,6 +58,23 @@ class OnboardingProgressServiceTest {
         assertFalse(dto.isAllDone());
         assertEquals("[\"welcome\"]", progress.getCompletedSteps());
         verify(onboardingProgressRepository).save(progress);
+    }
+
+    @Test
+    void firstMarkCreatesProgressAndPersistsTheCompletedStep() {
+        when(onboardingProgressRepository.findByUsername("alice")).thenReturn(Optional.empty());
+        stubSave();
+
+        OnboardingProgressDto dto = service.markStep("alice", OnboardingStep.WELCOME);
+
+        assertEquals(List.of("welcome"), dto.getCompletedSteps());
+        assertEquals("courses", dto.getCurrentStep());
+
+        ArgumentCaptor<OnboardingProgress> saved = ArgumentCaptor.forClass(OnboardingProgress.class);
+        verify(onboardingProgressRepository, atLeastOnce()).save(saved.capture());
+        OnboardingProgress persisted = saved.getAllValues().get(saved.getAllValues().size() - 1);
+        assertEquals("alice", persisted.getUsername());
+        assertEquals("[\"welcome\"]", persisted.getCompletedSteps());
     }
 
     @Test

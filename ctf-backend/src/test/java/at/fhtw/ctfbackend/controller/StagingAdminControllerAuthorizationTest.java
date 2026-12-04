@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 /**
  * Exercises the real security chain and controller together: only admin
  * sessions may read status, and mutations must carry the exact configured
- * origin because CSRF protection is disabled.
+ * origin in addition to the API's CSRF header.
  */
 @SpringBootTest(
     properties = {
@@ -126,9 +126,9 @@ class StagingAdminControllerAuthorizationTest {
     @Test
     void mutationWithoutOriginIsForbidden() throws Exception {
         mockMvc.perform(
-            post("/api/admin/staging/start").cookie(
-                authCookie("staging-admin")
-            )
+            post("/api/admin/staging/start")
+                .header("X-CSRF-Protection", "1")
+                .cookie(authCookie("staging-admin"))
         ).andExpect(status().isForbidden());
 
         verify(stagingControlService, never()).start();
@@ -138,6 +138,7 @@ class StagingAdminControllerAuthorizationTest {
     void mutationWithAnotherOriginIsForbidden() throws Exception {
         mockMvc.perform(
             post("/api/admin/staging/start")
+                .header("X-CSRF-Protection", "1")
                 .cookie(authCookie("staging-admin"))
                 .header("Origin", "https://attacker.example")
         ).andExpect(status().isForbidden());
@@ -150,6 +151,7 @@ class StagingAdminControllerAuthorizationTest {
         throws Exception {
         mockMvc.perform(
             post("/api/admin/staging/start")
+                .header("X-CSRF-Protection", "1")
                 .cookie(authCookie("staging-admin"))
                 .header("Origin", ORIGIN)
         )
@@ -163,15 +165,17 @@ class StagingAdminControllerAuthorizationTest {
     @Test
     void finishRequiresAdminAndConfiguredOrigin() throws Exception {
         mockMvc.perform(
-            post("/api/admin/staging/finish").cookie(
-                authCookie("staging-user")
-            ).header("Origin", ORIGIN)
+            post("/api/admin/staging/finish")
+                .header("X-CSRF-Protection", "1")
+                .cookie(authCookie("staging-user"))
+                .header("Origin", ORIGIN)
         ).andExpect(status().isForbidden());
 
         verify(stagingControlService, never()).finish();
 
         mockMvc.perform(
             post("/api/admin/staging/finish")
+                .header("X-CSRF-Protection", "1")
                 .cookie(authCookie("staging-admin"))
                 .header("Origin", ORIGIN)
         )

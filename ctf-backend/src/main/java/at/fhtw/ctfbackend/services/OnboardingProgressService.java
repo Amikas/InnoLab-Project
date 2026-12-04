@@ -34,9 +34,16 @@ public class OnboardingProgressService {
         this.lessonRepository = lessonRepository;
     }
 
-    @Transactional
+    /**
+     * Reads onboarding state without creating a row. A missing row renders as
+     * the default (empty) tour; persistence starts on the first
+     * {@link #markStep(String, OnboardingStep)} call.
+     */
+    @Transactional(readOnly = true)
     public OnboardingProgressDto getState(String username) {
-        return toDto(findOrCreate(username));
+        return onboardingProgressRepository.findByUsername(username)
+                .map(this::toDto)
+                .orElseGet(() -> toDto(new OnboardingProgress(username)));
     }
 
     /** String overload for controller path variables; unknown values throw {@link IllegalArgumentException}. */

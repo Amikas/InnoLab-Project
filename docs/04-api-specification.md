@@ -4,6 +4,11 @@
 **Auth:** JWT in HTTP-only cookie (`auth_token`), set by `POST /api/login`
 **Content-Type:** `application/json` (unless noted)
 
+**CSRF:** Send `X-CSRF-Protection: 1` on every `POST`, `PUT`, `PATCH`, and `DELETE`,
+including login, logout, multipart uploads, and exports. The frontend adds it
+automatically. Direct API clients must add it; a missing or invalid header
+returns `403`. Reads and CORS preflights do not require it.
+
 ---
 
 ## Authentication
